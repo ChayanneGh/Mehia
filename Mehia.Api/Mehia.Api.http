@@ -1,0 +1,11 @@
+@Mehia.Api_HostAddress = http://localhost:5226
+
+GET {{Mehia.Api_HostAddress}}/openapi/v1.json
+Accept: application/json
+
+###
+
+GET {{Mehia.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
