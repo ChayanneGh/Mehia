@@ -1,1 +1,9 @@
-<Solution />
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="Mehia.Api/Mehia.Api.csproj" />
+    <Project Path="Mehia.Application/Mehia.Application.csproj" />
+    <Project Path="Mehia.Domain/Mehia.Domain.csproj" />
+    <Project Path="Mehia.Infrastructure/Mehia.Infrastructure.csproj" />
+    <Project Path="Mehia.Shared/Mehia.Shared.csproj" />
+  </Folder>
+</Solution>
