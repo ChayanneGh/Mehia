@@ -361,3 +361,5 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+/.github/sistema_de_dise_o_mehia.md
+/.github/webapi_instructions.md

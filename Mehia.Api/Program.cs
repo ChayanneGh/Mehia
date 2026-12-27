@@ -1,5 +1,4 @@
 using System.Text.Json.Serialization;
-using Mehia.Api.Endpoints;
 using Mehia.Api.Middleware;
 using Mehia.Application.Services;
 using Mehia.Infrastructure.Data;
@@ -15,13 +14,18 @@ builder.Services.AddDbContext<DB_MehiaDbContext>(options =>
     options.UseNpgsql(connectionString));
 
 builder.Services.AddScoped<ICatalogService, CatalogService>();
+builder.Services.AddScoped<IIdentityService, IdentityService>();
+builder.Services.AddScoped<IInventoryService, InventoryService>();
+builder.Services.AddScoped<IOrderService, OrderService>();
+builder.Services.AddScoped<IFinanceService, FinanceService>();
 
 builder.Services.AddValidation();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 
-builder.Services.ConfigureHttpJsonOptions(options =>
-    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+builder.Services.AddControllers()
+    .AddJsonOptions(options =>
+        options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
 builder.Services.AddOpenApi();
 
@@ -37,6 +41,6 @@ app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseHttpsRedirection();
 
-app.MapCatalogEndpoints();
+app.MapControllers();
 
 app.Run();
