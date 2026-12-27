@@ -15,6 +15,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Mehia.Domain\Mehia.Domain.csproj" />
     <ProjectReference Include="..\Mehia.Infrastructure\Mehia.Infrastructure.csproj" />
+    <ProjectReference Include="..\Mehia.Shared\Mehia.Shared.csproj" />
   </ItemGroup>
 
   <ItemGroup>
