@@ -1,11 +1,48 @@
 @Mehia.Api_HostAddress = http://localhost:5226
 
+### OpenAPI
 GET {{Mehia.Api_HostAddress}}/openapi/v1.json
 Accept: application/json
 
-###
-
-GET {{Mehia.Api_HostAddress}}/weatherforecast/
+### Tipos de trabajo
+GET {{Mehia.Api_HostAddress}}/api/work-types
 Accept: application/json
 
-###
+### Todos los productos
+GET {{Mehia.Api_HostAddress}}/api/catalog-products
+Accept: application/json
+
+### Producto por identificador
+GET {{Mehia.Api_HostAddress}}/api/catalog-products/1
+Accept: application/json
+
+### Crear producto
+POST {{Mehia.Api_HostAddress}}/api/catalog-products
+Content-Type: application/json
+
+{
+  "workTypeId": 1,
+  "name": "Cocina modular de prueba",
+  "description": "Gabinete a medida en caoba",
+  "estimatedBasePrice": 85000,
+  "estimatedTimeDays": 15,
+  "imageUrl": "https://example.com/cocina.jpg",
+  "visibleOnWeb": true
+}
+
+### Actualizar producto
+PUT {{Mehia.Api_HostAddress}}/api/catalog-products/1
+Content-Type: application/json
+
+{
+  "workTypeId": 1,
+  "name": "Cocina modular actualizada",
+  "description": "Gabinete a medida actualizado",
+  "estimatedBasePrice": 90000,
+  "estimatedTimeDays": 18,
+  "imageUrl": "https://example.com/cocina.jpg",
+  "visibleOnWeb": true
+}
+
+### Eliminar producto
+DELETE {{Mehia.Api_HostAddress}}/api/catalog-products/1
