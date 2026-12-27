@@ -1,8 +1,9 @@
 <Solution>
   <Folder Name="/Solution Items/">
+    <File Path=".github/sistema_de_dise_o_mehia.md" />
+    <File Path=".github/webapi_instructions.md" />
     <File Path="Logo.png" />
     <File Path="README.md" />
-    <File Path="sistema_de_dise_o_mehia.md" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="Mehia.Api/Mehia.Api.csproj" />
