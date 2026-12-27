@@ -1,4 +1,9 @@
 <Solution>
+  <Folder Name="/Solution Items/">
+    <File Path="Logo.png" />
+    <File Path="README.md" />
+    <File Path="sistema_de_dise_o_mehia.md" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="Mehia.Api/Mehia.Api.csproj" />
     <Project Path="Mehia.Application/Mehia.Application.csproj" />
@@ -6,4 +11,5 @@
     <Project Path="Mehia.Infrastructure/Mehia.Infrastructure.csproj" />
     <Project Path="Mehia.Shared/Mehia.Shared.csproj" />
   </Folder>
+  <Folder Name="/Tests/" />
 </Solution>
