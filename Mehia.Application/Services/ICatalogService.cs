@@ -1,4 +1,4 @@
-using Mehia.Shared.DTOs.Catalogo;
+using Mehia.Shared.DTOs;
 
 namespace Mehia.Application.Services;
 

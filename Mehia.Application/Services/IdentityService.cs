@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Mehia.Application.Services;
 
-public sealed class IdentityService(DB_MehiaDbContext dbContext) : IIdentityService
+public sealed class IdentityService(IDbContextFactory<DB_MehiaDbContext> contextFactory) : IIdentityService
 {
     private readonly PasswordHasher<Usuario> _passwordHasher = new();
 
@@ -15,6 +15,7 @@ public sealed class IdentityService(DB_MehiaDbContext dbContext) : IIdentityServ
 
     public async Task<IReadOnlyList<RoleResponse>> GetRolesAsync(CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var roles = await dbContext.Roles
             .AsNoTracking()
             .OrderBy(r => r.Nombre)
@@ -25,6 +26,7 @@ public sealed class IdentityService(DB_MehiaDbContext dbContext) : IIdentityServ
 
     public async Task<RoleResponse?> GetRoleByIdAsync(int id, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var role = await dbContext.Roles
             .AsNoTracking()
             .FirstOrDefaultAsync(r => r.IdRol == id, cancellationToken);
@@ -34,6 +36,7 @@ public sealed class IdentityService(DB_MehiaDbContext dbContext) : IIdentityServ
 
     public async Task<RoleResponse> CreateRoleAsync(CreateRoleRequest request, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var role = new Role
         {
             Nombre = request.Name.Trim(),
@@ -47,6 +50,7 @@ public sealed class IdentityService(DB_MehiaDbContext dbContext) : IIdentityServ
 
     public async Task<RoleResponse> UpdateRoleAsync(int id, UpdateRoleRequest request, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var role = await dbContext.Roles
             .FirstOrDefaultAsync(r => r.IdRol == id, cancellationToken)
             ?? throw new NotFoundDomainException("El rol no existe.");
@@ -60,6 +64,7 @@ public sealed class IdentityService(DB_MehiaDbContext dbContext) : IIdentityServ
 
     public async Task DeleteRoleAsync(int id, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var role = await dbContext.Roles
             .FirstOrDefaultAsync(r => r.IdRol == id, cancellationToken)
             ?? throw new NotFoundDomainException("El rol no existe.");
@@ -74,6 +79,7 @@ public sealed class IdentityService(DB_MehiaDbContext dbContext) : IIdentityServ
 
     public async Task<IReadOnlyList<UsuarioResponse>> GetUsuariosAsync(CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var usuarios = await dbContext.Usuarios
             .AsNoTracking()
             .OrderBy(u => u.Nombrecompleto)
@@ -84,6 +90,7 @@ public sealed class IdentityService(DB_MehiaDbContext dbContext) : IIdentityServ
 
     public async Task<UsuarioResponse?> GetUsuarioByIdAsync(int id, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var usuario = await dbContext.Usuarios
             .AsNoTracking()
             .FirstOrDefaultAsync(u => u.IdUsuario == id, cancellationToken);
@@ -93,13 +100,14 @@ public sealed class IdentityService(DB_MehiaDbContext dbContext) : IIdentityServ
 
     public async Task<UsuarioResponse> CreateUsuarioAsync(CreateUsuarioRequest request, CancellationToken cancellationToken)
     {
-        await EnsureRoleExistsAsync(request.RoleId, cancellationToken);
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
+        await EnsureRoleExistsAsync(dbContext, request.RoleId, cancellationToken);
 
         var usuario = new Usuario
         {
             IdRol = request.RoleId,
             Nombrecompleto = request.FullName.Trim(),
-            Email = request.Email.Trim(),
+            Email = request.Email.Trim().ToLowerInvariant(),
             Telefono = request.Phone?.Trim(),
             Activo = request.Active,
             Fechacreacion = DateTime.UtcNow
@@ -113,15 +121,16 @@ public sealed class IdentityService(DB_MehiaDbContext dbContext) : IIdentityServ
 
     public async Task<UsuarioResponse> UpdateUsuarioAsync(int id, UpdateUsuarioRequest request, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var usuario = await dbContext.Usuarios
             .FirstOrDefaultAsync(u => u.IdUsuario == id, cancellationToken)
             ?? throw new NotFoundDomainException("El usuario no existe.");
 
-        await EnsureRoleExistsAsync(request.RoleId, cancellationToken);
+        await EnsureRoleExistsAsync(dbContext, request.RoleId, cancellationToken);
 
         usuario.IdRol = request.RoleId;
         usuario.Nombrecompleto = request.FullName.Trim();
-        usuario.Email = request.Email.Trim();
+        usuario.Email = request.Email.Trim().ToLowerInvariant();
         usuario.Telefono = request.Phone?.Trim();
         usuario.Activo = request.Active;
 
@@ -136,6 +145,7 @@ public sealed class IdentityService(DB_MehiaDbContext dbContext) : IIdentityServ
 
     public async Task DeleteUsuarioAsync(int id, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var usuario = await dbContext.Usuarios
             .FirstOrDefaultAsync(u => u.IdUsuario == id, cancellationToken)
             ?? throw new NotFoundDomainException("El usuario no existe.");
@@ -150,6 +160,7 @@ public sealed class IdentityService(DB_MehiaDbContext dbContext) : IIdentityServ
 
     public async Task<IReadOnlyList<ClienteResponse>> GetClientesAsync(CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var clientes = await dbContext.Clientes
             .AsNoTracking()
             .OrderBy(c => c.Nombrecompleto)
@@ -160,6 +171,7 @@ public sealed class IdentityService(DB_MehiaDbContext dbContext) : IIdentityServ
 
     public async Task<ClienteResponse?> GetClienteByIdAsync(int id, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var cliente = await dbContext.Clientes
             .AsNoTracking()
             .FirstOrDefaultAsync(c => c.IdCliente == id, cancellationToken);
@@ -169,9 +181,10 @@ public sealed class IdentityService(DB_MehiaDbContext dbContext) : IIdentityServ
 
     public async Task<ClienteResponse> CreateClienteAsync(CreateClienteRequest request, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         if (request.UserId.HasValue)
         {
-            await EnsureUsuarioExistsAsync(request.UserId.Value, cancellationToken);
+            await EnsureUsuarioExistsAsync(dbContext, request.UserId.Value, cancellationToken);
         }
 
         var cliente = new Cliente
@@ -192,13 +205,14 @@ public sealed class IdentityService(DB_MehiaDbContext dbContext) : IIdentityServ
 
     public async Task<ClienteResponse> UpdateClienteAsync(int id, UpdateClienteRequest request, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var cliente = await dbContext.Clientes
             .FirstOrDefaultAsync(c => c.IdCliente == id, cancellationToken)
             ?? throw new NotFoundDomainException("El cliente no existe.");
 
         if (request.UserId.HasValue)
         {
-            await EnsureUsuarioExistsAsync(request.UserId.Value, cancellationToken);
+            await EnsureUsuarioExistsAsync(dbContext, request.UserId.Value, cancellationToken);
         }
 
         cliente.IdUsuario = request.UserId;
@@ -215,6 +229,7 @@ public sealed class IdentityService(DB_MehiaDbContext dbContext) : IIdentityServ
 
     public async Task DeleteClienteAsync(int id, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var cliente = await dbContext.Clientes
             .FirstOrDefaultAsync(c => c.IdCliente == id, cancellationToken)
             ?? throw new NotFoundDomainException("El cliente no existe.");
@@ -229,6 +244,7 @@ public sealed class IdentityService(DB_MehiaDbContext dbContext) : IIdentityServ
 
     public async Task<IReadOnlyList<ProveedorResponse>> GetProveedoresAsync(CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var proveedores = await dbContext.Proveedores
             .AsNoTracking()
             .OrderBy(p => p.Nombreempresa)
@@ -239,6 +255,7 @@ public sealed class IdentityService(DB_MehiaDbContext dbContext) : IIdentityServ
 
     public async Task<ProveedorResponse?> GetProveedorByIdAsync(int id, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var proveedor = await dbContext.Proveedores
             .AsNoTracking()
             .FirstOrDefaultAsync(p => p.IdProveedor == id, cancellationToken);
@@ -248,6 +265,7 @@ public sealed class IdentityService(DB_MehiaDbContext dbContext) : IIdentityServ
 
     public async Task<ProveedorResponse> CreateProveedorAsync(CreateProveedorRequest request, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var proveedor = new Proveedore
         {
             Nombreempresa = request.CompanyName.Trim(),
@@ -266,6 +284,7 @@ public sealed class IdentityService(DB_MehiaDbContext dbContext) : IIdentityServ
 
     public async Task<ProveedorResponse> UpdateProveedorAsync(int id, UpdateProveedorRequest request, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var proveedor = await dbContext.Proveedores
             .FirstOrDefaultAsync(p => p.IdProveedor == id, cancellationToken)
             ?? throw new NotFoundDomainException("El proveedor no existe.");
@@ -284,6 +303,7 @@ public sealed class IdentityService(DB_MehiaDbContext dbContext) : IIdentityServ
 
     public async Task DeleteProveedorAsync(int id, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var proveedor = await dbContext.Proveedores
             .FirstOrDefaultAsync(p => p.IdProveedor == id, cancellationToken)
             ?? throw new NotFoundDomainException("El proveedor no existe.");
@@ -294,7 +314,7 @@ public sealed class IdentityService(DB_MehiaDbContext dbContext) : IIdentityServ
 
     #endregion
 
-    private async Task EnsureRoleExistsAsync(int roleId, CancellationToken cancellationToken)
+    private static async Task EnsureRoleExistsAsync(DB_MehiaDbContext dbContext, int roleId, CancellationToken cancellationToken)
     {
         var exists = await dbContext.Roles.AnyAsync(r => r.IdRol == roleId, cancellationToken);
         if (!exists)
@@ -303,7 +323,7 @@ public sealed class IdentityService(DB_MehiaDbContext dbContext) : IIdentityServ
         }
     }
 
-    private async Task EnsureUsuarioExistsAsync(int usuarioId, CancellationToken cancellationToken)
+    private static async Task EnsureUsuarioExistsAsync(DB_MehiaDbContext dbContext, int usuarioId, CancellationToken cancellationToken)
     {
         var exists = await dbContext.Usuarios.AnyAsync(u => u.IdUsuario == usuarioId, cancellationToken);
         if (!exists)

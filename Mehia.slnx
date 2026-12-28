@@ -1,7 +1,7 @@
 <Solution>
   <Folder Name="/Solution Items/">
+    <File Path="../../../../Skills/Dotnet/skill-dotnet-webapi.md" />
     <File Path=".github/sistema_de_dise_o_mehia.md" />
-    <File Path=".github/webapi_instructions.md" />
     <File Path="Logo.png" />
     <File Path="README.md" />
   </Folder>

@@ -24,10 +24,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Folder Include="Controllers\" />
-  </ItemGroup>
-
-  <ItemGroup>
     <ProjectReference Include="..\Mehia.Application\Mehia.Application.csproj" />
     <ProjectReference Include="..\Mehia.Infrastructure\Mehia.Infrastructure.csproj" />
     <ProjectReference Include="..\Mehia.Shared\Mehia.Shared.csproj" />

@@ -1,15 +1,16 @@
 using Mehia.Domain.Exceptions;
 using Mehia.Infrastructure.Data;
 using Mehia.Infrastructure.Models;
-using Mehia.Shared.DTOs.Catalogo;
+using Mehia.Shared.DTOs;
 using Microsoft.EntityFrameworkCore;
 
 namespace Mehia.Application.Services;
 
-public sealed class CatalogService(DB_MehiaDbContext dbContext) : ICatalogService
+public sealed class CatalogService(IDbContextFactory<DB_MehiaDbContext> contextFactory) : ICatalogService
 {
     public async Task<IReadOnlyList<CatalogProductResponse>> GetProductsAsync(CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var products = await dbContext.Catalogoproductos
             .AsNoTracking()
             .Include(product => product.IdTipotrabajoNavigation)
@@ -21,6 +22,7 @@ public sealed class CatalogService(DB_MehiaDbContext dbContext) : ICatalogServic
 
     public async Task<CatalogProductResponse?> GetProductByIdAsync(int id, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var product = await dbContext.Catalogoproductos
             .AsNoTracking()
             .Include(item => item.IdTipotrabajoNavigation)
@@ -31,7 +33,8 @@ public sealed class CatalogService(DB_MehiaDbContext dbContext) : ICatalogServic
 
     public async Task<CatalogProductResponse> CreateProductAsync(CreateCatalogProductRequest request, CancellationToken cancellationToken)
     {
-        await EnsureWorkTypeExistsAsync(request.WorkTypeId, cancellationToken);
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
+        await EnsureWorkTypeExistsAsync(dbContext, request.WorkTypeId, cancellationToken);
 
         var product = new Catalogoproducto
         {
@@ -53,12 +56,13 @@ public sealed class CatalogService(DB_MehiaDbContext dbContext) : ICatalogServic
 
     public async Task<CatalogProductResponse> UpdateProductAsync(int id, UpdateCatalogProductRequest request, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var product = await dbContext.Catalogoproductos
             .Include(item => item.IdTipotrabajoNavigation)
             .FirstOrDefaultAsync(item => item.IdProducto == id, cancellationToken)
             ?? throw new NotFoundDomainException("El producto del catálogo no existe.");
 
-        await EnsureWorkTypeExistsAsync(request.WorkTypeId, cancellationToken);
+        await EnsureWorkTypeExistsAsync(dbContext, request.WorkTypeId, cancellationToken);
 
         product.IdTipotrabajo = request.WorkTypeId;
         product.Nombre = request.Name.Trim();
@@ -75,6 +79,7 @@ public sealed class CatalogService(DB_MehiaDbContext dbContext) : ICatalogServic
 
     public async Task DeleteProductAsync(int id, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var product = await dbContext.Catalogoproductos
             .Include(item => item.Cotizaciones)
             .FirstOrDefaultAsync(item => item.IdProducto == id, cancellationToken)
@@ -89,6 +94,7 @@ public sealed class CatalogService(DB_MehiaDbContext dbContext) : ICatalogServic
 
     public async Task<IReadOnlyList<WorkTypeResponse>> GetWorkTypesAsync(CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         return await dbContext.Tipostrabajos
             .AsNoTracking()
             .OrderBy(workType => workType.Nombre)
@@ -103,7 +109,7 @@ public sealed class CatalogService(DB_MehiaDbContext dbContext) : ICatalogServic
             .ToListAsync(cancellationToken);
     }
 
-    private async Task EnsureWorkTypeExistsAsync(int workTypeId, CancellationToken cancellationToken)
+    private static async Task EnsureWorkTypeExistsAsync(DB_MehiaDbContext dbContext, int workTypeId, CancellationToken cancellationToken)
     {
         var exists = await dbContext.Tipostrabajos
             .AsNoTracking()

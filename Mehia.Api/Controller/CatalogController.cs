@@ -1,5 +1,5 @@
 using Mehia.Application.Services;
-using Mehia.Shared.DTOs.Catalogo;
+using Mehia.Shared.DTOs;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Mehia.Api.Controller;

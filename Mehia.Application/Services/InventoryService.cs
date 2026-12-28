@@ -6,12 +6,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Mehia.Application.Services;
 
-public sealed class InventoryService(DB_MehiaDbContext dbContext) : IInventoryService
+public sealed class InventoryService(IDbContextFactory<DB_MehiaDbContext> contextFactory) : IInventoryService
 {
     #region Materiales
 
     public async Task<IReadOnlyList<MaterialResponse>> GetMaterialsAsync(CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var materials = await dbContext.Materiales
             .AsNoTracking()
             .OrderBy(m => m.Nombre)
@@ -22,6 +23,7 @@ public sealed class InventoryService(DB_MehiaDbContext dbContext) : IInventorySe
 
     public async Task<MaterialResponse?> GetMaterialByIdAsync(int id, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var material = await dbContext.Materiales
             .AsNoTracking()
             .FirstOrDefaultAsync(m => m.IdMaterial == id, cancellationToken);
@@ -31,6 +33,7 @@ public sealed class InventoryService(DB_MehiaDbContext dbContext) : IInventorySe
 
     public async Task<MaterialResponse> CreateMaterialAsync(CreateMaterialRequest request, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var material = new Materiale
         {
             Nombre = request.Name.Trim(),
@@ -48,6 +51,7 @@ public sealed class InventoryService(DB_MehiaDbContext dbContext) : IInventorySe
 
     public async Task<MaterialResponse> UpdateMaterialAsync(int id, UpdateMaterialRequest request, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var material = await dbContext.Materiales
             .FirstOrDefaultAsync(m => m.IdMaterial == id, cancellationToken)
             ?? throw new NotFoundDomainException("El material no existe.");
@@ -65,6 +69,7 @@ public sealed class InventoryService(DB_MehiaDbContext dbContext) : IInventorySe
 
     public async Task DeleteMaterialAsync(int id, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var material = await dbContext.Materiales
             .FirstOrDefaultAsync(m => m.IdMaterial == id, cancellationToken)
             ?? throw new NotFoundDomainException("El material no existe.");
@@ -79,6 +84,7 @@ public sealed class InventoryService(DB_MehiaDbContext dbContext) : IInventorySe
 
     public async Task<IReadOnlyList<CompraMaterialResponse>> GetComprasAsync(CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var compras = await dbContext.Compramaterials
             .AsNoTracking()
             .OrderByDescending(c => c.Fechacompra)
@@ -89,6 +95,7 @@ public sealed class InventoryService(DB_MehiaDbContext dbContext) : IInventorySe
 
     public async Task<CompraMaterialResponse?> GetCompraByIdAsync(int id, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var compra = await dbContext.Compramaterials
             .AsNoTracking()
             .FirstOrDefaultAsync(c => c.IdCompra == id, cancellationToken);
@@ -98,8 +105,9 @@ public sealed class InventoryService(DB_MehiaDbContext dbContext) : IInventorySe
 
     public async Task<CompraMaterialResponse> CreateCompraAsync(CreateCompraMaterialRequest request, CancellationToken cancellationToken)
     {
-        await EnsureProveedorExistsAsync(request.SupplierId, cancellationToken);
-        await EnsureUsuarioExistsAsync(request.RegisteredByUserId, cancellationToken);
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
+        await EnsureProveedorExistsAsync(dbContext, request.SupplierId, cancellationToken);
+        await EnsureUsuarioExistsAsync(dbContext, request.RegisteredByUserId, cancellationToken);
 
         var compra = new Compramaterial
         {
@@ -118,12 +126,13 @@ public sealed class InventoryService(DB_MehiaDbContext dbContext) : IInventorySe
 
     public async Task<CompraMaterialResponse> UpdateCompraAsync(int id, UpdateCompraMaterialRequest request, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var compra = await dbContext.Compramaterials
             .FirstOrDefaultAsync(c => c.IdCompra == id, cancellationToken)
             ?? throw new NotFoundDomainException("La compra de material no existe.");
 
-        await EnsureProveedorExistsAsync(request.SupplierId, cancellationToken);
-        await EnsureUsuarioExistsAsync(request.RegisteredByUserId, cancellationToken);
+        await EnsureProveedorExistsAsync(dbContext, request.SupplierId, cancellationToken);
+        await EnsureUsuarioExistsAsync(dbContext, request.RegisteredByUserId, cancellationToken);
 
         compra.IdProveedor = request.SupplierId;
         compra.IdUsuarioregistro = request.RegisteredByUserId;
@@ -138,6 +147,7 @@ public sealed class InventoryService(DB_MehiaDbContext dbContext) : IInventorySe
 
     public async Task DeleteCompraAsync(int id, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var compra = await dbContext.Compramaterials
             .FirstOrDefaultAsync(c => c.IdCompra == id, cancellationToken)
             ?? throw new NotFoundDomainException("La compra de material no existe.");
@@ -152,6 +162,7 @@ public sealed class InventoryService(DB_MehiaDbContext dbContext) : IInventorySe
 
     public async Task<IReadOnlyList<DetalleCompraResponse>> GetDetallesCompraAsync(CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var detalles = await dbContext.Detallecompras
             .AsNoTracking()
             .OrderBy(d => d.IdDetalle)
@@ -162,6 +173,7 @@ public sealed class InventoryService(DB_MehiaDbContext dbContext) : IInventorySe
 
     public async Task<DetalleCompraResponse?> GetDetalleCompraByIdAsync(int id, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var detalle = await dbContext.Detallecompras
             .AsNoTracking()
             .FirstOrDefaultAsync(d => d.IdDetalle == id, cancellationToken);
@@ -171,8 +183,9 @@ public sealed class InventoryService(DB_MehiaDbContext dbContext) : IInventorySe
 
     public async Task<DetalleCompraResponse> CreateDetalleCompraAsync(CreateDetalleCompraRequest request, CancellationToken cancellationToken)
     {
-        await EnsureCompraExistsAsync(request.PurchaseId, cancellationToken);
-        await EnsureMaterialExistsAsync(request.MaterialId, cancellationToken);
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
+        await EnsureCompraExistsAsync(dbContext, request.PurchaseId, cancellationToken);
+        await EnsureMaterialExistsAsync(dbContext, request.MaterialId, cancellationToken);
 
         var detalle = new Detallecompra
         {
@@ -190,12 +203,13 @@ public sealed class InventoryService(DB_MehiaDbContext dbContext) : IInventorySe
 
     public async Task<DetalleCompraResponse> UpdateDetalleCompraAsync(int id, UpdateDetalleCompraRequest request, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var detalle = await dbContext.Detallecompras
             .FirstOrDefaultAsync(d => d.IdDetalle == id, cancellationToken)
             ?? throw new NotFoundDomainException("El detalle de compra no existe.");
 
-        await EnsureCompraExistsAsync(request.PurchaseId, cancellationToken);
-        await EnsureMaterialExistsAsync(request.MaterialId, cancellationToken);
+        await EnsureCompraExistsAsync(dbContext, request.PurchaseId, cancellationToken);
+        await EnsureMaterialExistsAsync(dbContext, request.MaterialId, cancellationToken);
 
         detalle.IdCompra = request.PurchaseId;
         detalle.IdMaterial = request.MaterialId;
@@ -209,6 +223,7 @@ public sealed class InventoryService(DB_MehiaDbContext dbContext) : IInventorySe
 
     public async Task DeleteDetalleCompraAsync(int id, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var detalle = await dbContext.Detallecompras
             .FirstOrDefaultAsync(d => d.IdDetalle == id, cancellationToken)
             ?? throw new NotFoundDomainException("El detalle de compra no existe.");
@@ -219,7 +234,7 @@ public sealed class InventoryService(DB_MehiaDbContext dbContext) : IInventorySe
 
     #endregion
 
-    private async Task EnsureProveedorExistsAsync(int supplierId, CancellationToken cancellationToken)
+    private static async Task EnsureProveedorExistsAsync(DB_MehiaDbContext dbContext, int supplierId, CancellationToken cancellationToken)
     {
         if (!await dbContext.Proveedores.AnyAsync(p => p.IdProveedor == supplierId, cancellationToken))
         {
@@ -227,7 +242,7 @@ public sealed class InventoryService(DB_MehiaDbContext dbContext) : IInventorySe
         }
     }
 
-    private async Task EnsureUsuarioExistsAsync(int userId, CancellationToken cancellationToken)
+    private static async Task EnsureUsuarioExistsAsync(DB_MehiaDbContext dbContext, int userId, CancellationToken cancellationToken)
     {
         if (!await dbContext.Usuarios.AnyAsync(u => u.IdUsuario == userId, cancellationToken))
         {
@@ -235,7 +250,7 @@ public sealed class InventoryService(DB_MehiaDbContext dbContext) : IInventorySe
         }
     }
 
-    private async Task EnsureCompraExistsAsync(int purchaseId, CancellationToken cancellationToken)
+    private static async Task EnsureCompraExistsAsync(DB_MehiaDbContext dbContext, int purchaseId, CancellationToken cancellationToken)
     {
         if (!await dbContext.Compramaterials.AnyAsync(c => c.IdCompra == purchaseId, cancellationToken))
         {
@@ -243,7 +258,7 @@ public sealed class InventoryService(DB_MehiaDbContext dbContext) : IInventorySe
         }
     }
 
-    private async Task EnsureMaterialExistsAsync(int materialId, CancellationToken cancellationToken)
+    private static async Task EnsureMaterialExistsAsync(DB_MehiaDbContext dbContext, int materialId, CancellationToken cancellationToken)
     {
         if (!await dbContext.Materiales.AnyAsync(m => m.IdMaterial == materialId, cancellationToken))
         {

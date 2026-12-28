@@ -6,12 +6,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Mehia.Application.Services;
 
-public sealed class OrderService(DB_MehiaDbContext dbContext) : IOrderService
+public sealed class OrderService(IDbContextFactory<DB_MehiaDbContext> contextFactory) : IOrderService
 {
     #region Cotizaciones
 
     public async Task<IReadOnlyList<CotizacionResponse>> GetCotizacionesAsync(CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var cotizaciones = await dbContext.Cotizaciones
             .AsNoTracking()
             .OrderByDescending(c => c.Fechacotizacion)
@@ -22,6 +23,7 @@ public sealed class OrderService(DB_MehiaDbContext dbContext) : IOrderService
 
     public async Task<CotizacionResponse?> GetCotizacionByIdAsync(int id, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var cotizacion = await dbContext.Cotizaciones
             .AsNoTracking()
             .FirstOrDefaultAsync(c => c.IdCotizacion == id, cancellationToken);
@@ -31,11 +33,12 @@ public sealed class OrderService(DB_MehiaDbContext dbContext) : IOrderService
 
     public async Task<CotizacionResponse> CreateCotizacionAsync(CreateCotizacionRequest request, CancellationToken cancellationToken)
     {
-        await EnsureClienteExistsAsync(request.ClientId, cancellationToken);
-        await EnsureWorkTypeExistsAsync(request.WorkTypeId, cancellationToken);
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
+        await EnsureClienteExistsAsync(dbContext, request.ClientId, cancellationToken);
+        await EnsureWorkTypeExistsAsync(dbContext, request.WorkTypeId, cancellationToken);
         if (request.ProductId.HasValue)
         {
-            await EnsureProductExistsAsync(request.ProductId.Value, cancellationToken);
+            await EnsureProductExistsAsync(dbContext, request.ProductId.Value, cancellationToken);
         }
 
         var cotizacion = new Cotizacione
@@ -65,15 +68,16 @@ public sealed class OrderService(DB_MehiaDbContext dbContext) : IOrderService
 
     public async Task<CotizacionResponse> UpdateCotizacionAsync(int id, UpdateCotizacionRequest request, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var cotizacion = await dbContext.Cotizaciones
             .FirstOrDefaultAsync(c => c.IdCotizacion == id, cancellationToken)
             ?? throw new NotFoundDomainException("La cotización no existe.");
 
-        await EnsureClienteExistsAsync(request.ClientId, cancellationToken);
-        await EnsureWorkTypeExistsAsync(request.WorkTypeId, cancellationToken);
+        await EnsureClienteExistsAsync(dbContext, request.ClientId, cancellationToken);
+        await EnsureWorkTypeExistsAsync(dbContext, request.WorkTypeId, cancellationToken);
         if (request.ProductId.HasValue)
         {
-            await EnsureProductExistsAsync(request.ProductId.Value, cancellationToken);
+            await EnsureProductExistsAsync(dbContext, request.ProductId.Value, cancellationToken);
         }
 
         cotizacion.IdCliente = request.ClientId;
@@ -99,6 +103,7 @@ public sealed class OrderService(DB_MehiaDbContext dbContext) : IOrderService
 
     public async Task DeleteCotizacionAsync(int id, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var cotizacion = await dbContext.Cotizaciones
             .FirstOrDefaultAsync(c => c.IdCotizacion == id, cancellationToken)
             ?? throw new NotFoundDomainException("La cotización no existe.");
@@ -113,6 +118,7 @@ public sealed class OrderService(DB_MehiaDbContext dbContext) : IOrderService
 
     public async Task<IReadOnlyList<PedidoResponse>> GetPedidosAsync(CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var pedidos = await dbContext.Pedidos
             .AsNoTracking()
             .OrderByDescending(p => p.Fechacreacion)
@@ -123,6 +129,7 @@ public sealed class OrderService(DB_MehiaDbContext dbContext) : IOrderService
 
     public async Task<PedidoResponse?> GetPedidoByIdAsync(int id, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var pedido = await dbContext.Pedidos
             .AsNoTracking()
             .FirstOrDefaultAsync(p => p.IdPedido == id, cancellationToken);
@@ -132,12 +139,13 @@ public sealed class OrderService(DB_MehiaDbContext dbContext) : IOrderService
 
     public async Task<PedidoResponse> CreatePedidoAsync(CreatePedidoRequest request, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         if (request.QuoteId.HasValue)
         {
-            await EnsureCotizacionExistsAsync(request.QuoteId.Value, cancellationToken);
+            await EnsureCotizacionExistsAsync(dbContext, request.QuoteId.Value, cancellationToken);
         }
-        await EnsureClienteExistsAsync(request.ClientId, cancellationToken);
-        await EnsureWorkTypeExistsAsync(request.WorkTypeId, cancellationToken);
+        await EnsureClienteExistsAsync(dbContext, request.ClientId, cancellationToken);
+        await EnsureWorkTypeExistsAsync(dbContext, request.WorkTypeId, cancellationToken);
 
         var pedido = new Pedido
         {
@@ -164,16 +172,17 @@ public sealed class OrderService(DB_MehiaDbContext dbContext) : IOrderService
 
     public async Task<PedidoResponse> UpdatePedidoAsync(int id, UpdatePedidoRequest request, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var pedido = await dbContext.Pedidos
             .FirstOrDefaultAsync(p => p.IdPedido == id, cancellationToken)
             ?? throw new NotFoundDomainException("El pedido no existe.");
 
         if (request.QuoteId.HasValue)
         {
-            await EnsureCotizacionExistsAsync(request.QuoteId.Value, cancellationToken);
+            await EnsureCotizacionExistsAsync(dbContext, request.QuoteId.Value, cancellationToken);
         }
-        await EnsureClienteExistsAsync(request.ClientId, cancellationToken);
-        await EnsureWorkTypeExistsAsync(request.WorkTypeId, cancellationToken);
+        await EnsureClienteExistsAsync(dbContext, request.ClientId, cancellationToken);
+        await EnsureWorkTypeExistsAsync(dbContext, request.WorkTypeId, cancellationToken);
 
         pedido.IdCotizacion = request.QuoteId;
         pedido.IdCliente = request.ClientId;
@@ -196,6 +205,7 @@ public sealed class OrderService(DB_MehiaDbContext dbContext) : IOrderService
 
     public async Task DeletePedidoAsync(int id, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var pedido = await dbContext.Pedidos
             .FirstOrDefaultAsync(p => p.IdPedido == id, cancellationToken)
             ?? throw new NotFoundDomainException("El pedido no existe.");
@@ -210,6 +220,7 @@ public sealed class OrderService(DB_MehiaDbContext dbContext) : IOrderService
 
     public async Task<IReadOnlyList<PedidoAvanceResponse>> GetPedidoAvancesAsync(CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var avances = await dbContext.Pedidoavances
             .AsNoTracking()
             .OrderByDescending(a => a.Fecharegistro)
@@ -220,6 +231,7 @@ public sealed class OrderService(DB_MehiaDbContext dbContext) : IOrderService
 
     public async Task<PedidoAvanceResponse?> GetPedidoAvanceByIdAsync(int id, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var avance = await dbContext.Pedidoavances
             .AsNoTracking()
             .FirstOrDefaultAsync(a => a.IdPedidoavance == id, cancellationToken);
@@ -229,8 +241,9 @@ public sealed class OrderService(DB_MehiaDbContext dbContext) : IOrderService
 
     public async Task<PedidoAvanceResponse> CreatePedidoAvanceAsync(CreatePedidoAvanceRequest request, CancellationToken cancellationToken)
     {
-        await EnsurePedidoExistsAsync(request.OrderId, cancellationToken);
-        await EnsureUsuarioExistsAsync(request.UserId, cancellationToken);
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
+        await EnsurePedidoExistsAsync(dbContext, request.OrderId, cancellationToken);
+        await EnsureUsuarioExistsAsync(dbContext, request.UserId, cancellationToken);
 
         var avance = new Pedidoavance
         {
@@ -249,12 +262,13 @@ public sealed class OrderService(DB_MehiaDbContext dbContext) : IOrderService
 
     public async Task<PedidoAvanceResponse> UpdatePedidoAvanceAsync(int id, UpdatePedidoAvanceRequest request, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var avance = await dbContext.Pedidoavances
             .FirstOrDefaultAsync(a => a.IdPedidoavance == id, cancellationToken)
             ?? throw new NotFoundDomainException("El avance de pedido no existe.");
 
-        await EnsurePedidoExistsAsync(request.OrderId, cancellationToken);
-        await EnsureUsuarioExistsAsync(request.UserId, cancellationToken);
+        await EnsurePedidoExistsAsync(dbContext, request.OrderId, cancellationToken);
+        await EnsureUsuarioExistsAsync(dbContext, request.UserId, cancellationToken);
 
         avance.IdPedido = request.OrderId;
         avance.IdUsuario = request.UserId;
@@ -269,6 +283,7 @@ public sealed class OrderService(DB_MehiaDbContext dbContext) : IOrderService
 
     public async Task DeletePedidoAvanceAsync(int id, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var avance = await dbContext.Pedidoavances
             .FirstOrDefaultAsync(a => a.IdPedidoavance == id, cancellationToken)
             ?? throw new NotFoundDomainException("El avance de pedido no existe.");
@@ -283,6 +298,7 @@ public sealed class OrderService(DB_MehiaDbContext dbContext) : IOrderService
 
     public async Task<IReadOnlyList<PedidoMaterialResponse>> GetPedidoMaterialesAsync(CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var items = await dbContext.Pedidomateriales
             .AsNoTracking()
             .OrderBy(pm => pm.IdPedidomaterial)
@@ -293,6 +309,7 @@ public sealed class OrderService(DB_MehiaDbContext dbContext) : IOrderService
 
     public async Task<PedidoMaterialResponse?> GetPedidoMaterialByIdAsync(int id, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var item = await dbContext.Pedidomateriales
             .AsNoTracking()
             .FirstOrDefaultAsync(pm => pm.IdPedidomaterial == id, cancellationToken);
@@ -302,8 +319,9 @@ public sealed class OrderService(DB_MehiaDbContext dbContext) : IOrderService
 
     public async Task<PedidoMaterialResponse> CreatePedidoMaterialAsync(CreatePedidoMaterialRequest request, CancellationToken cancellationToken)
     {
-        await EnsurePedidoExistsAsync(request.OrderId, cancellationToken);
-        await EnsureMaterialExistsAsync(request.MaterialId, cancellationToken);
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
+        await EnsurePedidoExistsAsync(dbContext, request.OrderId, cancellationToken);
+        await EnsureMaterialExistsAsync(dbContext, request.MaterialId, cancellationToken);
 
         var item = new Pedidomateriale
         {
@@ -321,12 +339,13 @@ public sealed class OrderService(DB_MehiaDbContext dbContext) : IOrderService
 
     public async Task<PedidoMaterialResponse> UpdatePedidoMaterialAsync(int id, UpdatePedidoMaterialRequest request, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var item = await dbContext.Pedidomateriales
             .FirstOrDefaultAsync(pm => pm.IdPedidomaterial == id, cancellationToken)
             ?? throw new NotFoundDomainException("El material del pedido no existe.");
 
-        await EnsurePedidoExistsAsync(request.OrderId, cancellationToken);
-        await EnsureMaterialExistsAsync(request.MaterialId, cancellationToken);
+        await EnsurePedidoExistsAsync(dbContext, request.OrderId, cancellationToken);
+        await EnsureMaterialExistsAsync(dbContext, request.MaterialId, cancellationToken);
 
         item.IdPedido = request.OrderId;
         item.IdMaterial = request.MaterialId;
@@ -340,6 +359,7 @@ public sealed class OrderService(DB_MehiaDbContext dbContext) : IOrderService
 
     public async Task DeletePedidoMaterialAsync(int id, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var item = await dbContext.Pedidomateriales
             .FirstOrDefaultAsync(pm => pm.IdPedidomaterial == id, cancellationToken)
             ?? throw new NotFoundDomainException("El material del pedido no existe.");
@@ -350,43 +370,43 @@ public sealed class OrderService(DB_MehiaDbContext dbContext) : IOrderService
 
     #endregion
 
-    private async Task EnsureClienteExistsAsync(int clientId, CancellationToken cancellationToken)
+    private static async Task EnsureClienteExistsAsync(DB_MehiaDbContext dbContext, int clientId, CancellationToken cancellationToken)
     {
         if (!await dbContext.Clientes.AnyAsync(c => c.IdCliente == clientId, cancellationToken))
             throw new NotFoundDomainException("El cliente especificado no existe.");
     }
 
-    private async Task EnsureWorkTypeExistsAsync(int workTypeId, CancellationToken cancellationToken)
+    private static async Task EnsureWorkTypeExistsAsync(DB_MehiaDbContext dbContext, int workTypeId, CancellationToken cancellationToken)
     {
         if (!await dbContext.Tipostrabajos.AnyAsync(w => w.IdTipotrabajo == workTypeId, cancellationToken))
             throw new NotFoundDomainException("El tipo de trabajo especificado no existe.");
     }
 
-    private async Task EnsureProductExistsAsync(int productId, CancellationToken cancellationToken)
+    private static async Task EnsureProductExistsAsync(DB_MehiaDbContext dbContext, int productId, CancellationToken cancellationToken)
     {
         if (!await dbContext.Catalogoproductos.AnyAsync(p => p.IdProducto == productId, cancellationToken))
             throw new NotFoundDomainException("El producto del catálogo especificado no existe.");
     }
 
-    private async Task EnsureCotizacionExistsAsync(int quoteId, CancellationToken cancellationToken)
+    private static async Task EnsureCotizacionExistsAsync(DB_MehiaDbContext dbContext, int quoteId, CancellationToken cancellationToken)
     {
         if (!await dbContext.Cotizaciones.AnyAsync(c => c.IdCotizacion == quoteId, cancellationToken))
             throw new NotFoundDomainException("La cotización especificada no existe.");
     }
 
-    private async Task EnsurePedidoExistsAsync(int orderId, CancellationToken cancellationToken)
+    private static async Task EnsurePedidoExistsAsync(DB_MehiaDbContext dbContext, int orderId, CancellationToken cancellationToken)
     {
         if (!await dbContext.Pedidos.AnyAsync(p => p.IdPedido == orderId, cancellationToken))
             throw new NotFoundDomainException("El pedido especificado no existe.");
     }
 
-    private async Task EnsureUsuarioExistsAsync(int userId, CancellationToken cancellationToken)
+    private static async Task EnsureUsuarioExistsAsync(DB_MehiaDbContext dbContext, int userId, CancellationToken cancellationToken)
     {
         if (!await dbContext.Usuarios.AnyAsync(u => u.IdUsuario == userId, cancellationToken))
             throw new NotFoundDomainException("El usuario especificado no existe.");
     }
 
-    private async Task EnsureMaterialExistsAsync(int materialId, CancellationToken cancellationToken)
+    private static async Task EnsureMaterialExistsAsync(DB_MehiaDbContext dbContext, int materialId, CancellationToken cancellationToken)
     {
         if (!await dbContext.Materiales.AnyAsync(m => m.IdMaterial == materialId, cancellationToken))
             throw new NotFoundDomainException("El material especificado no existe.");

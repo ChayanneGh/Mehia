@@ -6,12 +6,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Mehia.Application.Services;
 
-public sealed class FinanceService(DB_MehiaDbContext dbContext) : IFinanceService
+public sealed class FinanceService(IDbContextFactory<DB_MehiaDbContext> contextFactory) : IFinanceService
 {
     #region Facturas
 
     public async Task<IReadOnlyList<FacturaResponse>> GetFacturasAsync(CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var facturas = await dbContext.Facturas
             .AsNoTracking()
             .OrderByDescending(f => f.Fechaemision)
@@ -22,6 +23,7 @@ public sealed class FinanceService(DB_MehiaDbContext dbContext) : IFinanceServic
 
     public async Task<FacturaResponse?> GetFacturaByIdAsync(int id, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var factura = await dbContext.Facturas
             .AsNoTracking()
             .FirstOrDefaultAsync(f => f.IdFactura == id, cancellationToken);
@@ -31,10 +33,11 @@ public sealed class FinanceService(DB_MehiaDbContext dbContext) : IFinanceServic
 
     public async Task<FacturaResponse> CreateFacturaAsync(CreateFacturaRequest request, CancellationToken cancellationToken)
     {
-        await EnsurePedidoExistsAsync(request.OrderId, cancellationToken);
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
+        await EnsurePedidoExistsAsync(dbContext, request.OrderId, cancellationToken);
         if (request.FiscalCloseId.HasValue)
         {
-            await EnsureCierreFiscalExistsAsync(request.FiscalCloseId.Value, cancellationToken);
+            await EnsureCierreFiscalExistsAsync(dbContext, request.FiscalCloseId.Value, cancellationToken);
         }
 
         var factura = new Factura
@@ -57,14 +60,15 @@ public sealed class FinanceService(DB_MehiaDbContext dbContext) : IFinanceServic
 
     public async Task<FacturaResponse> UpdateFacturaAsync(int id, UpdateFacturaRequest request, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var factura = await dbContext.Facturas
             .FirstOrDefaultAsync(f => f.IdFactura == id, cancellationToken)
             ?? throw new NotFoundDomainException("La factura no existe.");
 
-        await EnsurePedidoExistsAsync(request.OrderId, cancellationToken);
+        await EnsurePedidoExistsAsync(dbContext, request.OrderId, cancellationToken);
         if (request.FiscalCloseId.HasValue)
         {
-            await EnsureCierreFiscalExistsAsync(request.FiscalCloseId.Value, cancellationToken);
+            await EnsureCierreFiscalExistsAsync(dbContext, request.FiscalCloseId.Value, cancellationToken);
         }
 
         factura.IdPedido = request.OrderId;
@@ -83,6 +87,7 @@ public sealed class FinanceService(DB_MehiaDbContext dbContext) : IFinanceServic
 
     public async Task DeleteFacturaAsync(int id, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var factura = await dbContext.Facturas
             .FirstOrDefaultAsync(f => f.IdFactura == id, cancellationToken)
             ?? throw new NotFoundDomainException("La factura no existe.");
@@ -97,6 +102,7 @@ public sealed class FinanceService(DB_MehiaDbContext dbContext) : IFinanceServic
 
     public async Task<IReadOnlyList<PagoResponse>> GetPagosAsync(CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var pagos = await dbContext.Pagos
             .AsNoTracking()
             .OrderByDescending(p => p.Fechapago)
@@ -107,6 +113,7 @@ public sealed class FinanceService(DB_MehiaDbContext dbContext) : IFinanceServic
 
     public async Task<PagoResponse?> GetPagoByIdAsync(int id, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var pago = await dbContext.Pagos
             .AsNoTracking()
             .FirstOrDefaultAsync(p => p.IdPago == id, cancellationToken);
@@ -116,8 +123,9 @@ public sealed class FinanceService(DB_MehiaDbContext dbContext) : IFinanceServic
 
     public async Task<PagoResponse> CreatePagoAsync(CreatePagoRequest request, CancellationToken cancellationToken)
     {
-        await EnsureFacturaExistsAsync(request.InvoiceId, cancellationToken);
-        await EnsureUsuarioExistsAsync(request.ReceivedByUserId, cancellationToken);
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
+        await EnsureFacturaExistsAsync(dbContext, request.InvoiceId, cancellationToken);
+        await EnsureUsuarioExistsAsync(dbContext, request.ReceivedByUserId, cancellationToken);
 
         var pago = new Pago
         {
@@ -136,12 +144,13 @@ public sealed class FinanceService(DB_MehiaDbContext dbContext) : IFinanceServic
 
     public async Task<PagoResponse> UpdatePagoAsync(int id, UpdatePagoRequest request, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var pago = await dbContext.Pagos
             .FirstOrDefaultAsync(p => p.IdPago == id, cancellationToken)
             ?? throw new NotFoundDomainException("El pago no existe.");
 
-        await EnsureFacturaExistsAsync(request.InvoiceId, cancellationToken);
-        await EnsureUsuarioExistsAsync(request.ReceivedByUserId, cancellationToken);
+        await EnsureFacturaExistsAsync(dbContext, request.InvoiceId, cancellationToken);
+        await EnsureUsuarioExistsAsync(dbContext, request.ReceivedByUserId, cancellationToken);
 
         pago.IdFactura = request.InvoiceId;
         pago.IdUsuariorecibe = request.ReceivedByUserId;
@@ -156,6 +165,7 @@ public sealed class FinanceService(DB_MehiaDbContext dbContext) : IFinanceServic
 
     public async Task DeletePagoAsync(int id, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var pago = await dbContext.Pagos
             .FirstOrDefaultAsync(p => p.IdPago == id, cancellationToken)
             ?? throw new NotFoundDomainException("El pago no existe.");
@@ -170,6 +180,7 @@ public sealed class FinanceService(DB_MehiaDbContext dbContext) : IFinanceServic
 
     public async Task<IReadOnlyList<CierreFiscalResponse>> GetCierresFiscalesAsync(CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var cierres = await dbContext.Cierresfiscales
             .AsNoTracking()
             .OrderByDescending(c => c.Fechageneracioncierre)
@@ -180,6 +191,7 @@ public sealed class FinanceService(DB_MehiaDbContext dbContext) : IFinanceServic
 
     public async Task<CierreFiscalResponse?> GetCierreFiscalByIdAsync(int id, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var cierre = await dbContext.Cierresfiscales
             .AsNoTracking()
             .FirstOrDefaultAsync(c => c.IdCierre == id, cancellationToken);
@@ -189,7 +201,8 @@ public sealed class FinanceService(DB_MehiaDbContext dbContext) : IFinanceServic
 
     public async Task<CierreFiscalResponse> CreateCierreFiscalAsync(CreateCierreFiscalRequest request, CancellationToken cancellationToken)
     {
-        await EnsureUsuarioExistsAsync(request.ClosedByUserId, cancellationToken);
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
+        await EnsureUsuarioExistsAsync(dbContext, request.ClosedByUserId, cancellationToken);
 
         var cierre = new Cierresfiscale
         {
@@ -212,11 +225,12 @@ public sealed class FinanceService(DB_MehiaDbContext dbContext) : IFinanceServic
 
     public async Task<CierreFiscalResponse> UpdateCierreFiscalAsync(int id, UpdateCierreFiscalRequest request, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var cierre = await dbContext.Cierresfiscales
             .FirstOrDefaultAsync(c => c.IdCierre == id, cancellationToken)
             ?? throw new NotFoundDomainException("El cierre fiscal no existe.");
 
-        await EnsureUsuarioExistsAsync(request.ClosedByUserId, cancellationToken);
+        await EnsureUsuarioExistsAsync(dbContext, request.ClosedByUserId, cancellationToken);
 
         cierre.IdUsuariocierre = request.ClosedByUserId;
         cierre.Fechainicioperiodo = request.PeriodStartsAt.UtcDateTime;
@@ -235,6 +249,7 @@ public sealed class FinanceService(DB_MehiaDbContext dbContext) : IFinanceServic
 
     public async Task DeleteCierreFiscalAsync(int id, CancellationToken cancellationToken)
     {
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         var cierre = await dbContext.Cierresfiscales
             .FirstOrDefaultAsync(c => c.IdCierre == id, cancellationToken)
             ?? throw new NotFoundDomainException("El cierre fiscal no existe.");
@@ -245,25 +260,25 @@ public sealed class FinanceService(DB_MehiaDbContext dbContext) : IFinanceServic
 
     #endregion
 
-    private async Task EnsurePedidoExistsAsync(int orderId, CancellationToken cancellationToken)
+    private static async Task EnsurePedidoExistsAsync(DB_MehiaDbContext dbContext, int orderId, CancellationToken cancellationToken)
     {
         if (!await dbContext.Pedidos.AnyAsync(p => p.IdPedido == orderId, cancellationToken))
             throw new NotFoundDomainException("El pedido especificado no existe.");
     }
 
-    private async Task EnsureCierreFiscalExistsAsync(int fiscalCloseId, CancellationToken cancellationToken)
+    private static async Task EnsureCierreFiscalExistsAsync(DB_MehiaDbContext dbContext, int fiscalCloseId, CancellationToken cancellationToken)
     {
         if (!await dbContext.Cierresfiscales.AnyAsync(c => c.IdCierre == fiscalCloseId, cancellationToken))
             throw new NotFoundDomainException("El cierre fiscal especificado no existe.");
     }
 
-    private async Task EnsureFacturaExistsAsync(int invoiceId, CancellationToken cancellationToken)
+    private static async Task EnsureFacturaExistsAsync(DB_MehiaDbContext dbContext, int invoiceId, CancellationToken cancellationToken)
     {
         if (!await dbContext.Facturas.AnyAsync(f => f.IdFactura == invoiceId, cancellationToken))
             throw new NotFoundDomainException("La factura especificada no existe.");
     }
 
-    private async Task EnsureUsuarioExistsAsync(int userId, CancellationToken cancellationToken)
+    private static async Task EnsureUsuarioExistsAsync(DB_MehiaDbContext dbContext, int userId, CancellationToken cancellationToken)
     {
         if (!await dbContext.Usuarios.AnyAsync(u => u.IdUsuario == userId, cancellationToken))
             throw new NotFoundDomainException("El usuario especificado no existe.");

@@ -1,6 +1,7 @@
 using Mehia.Domain.Exceptions;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace Mehia.Api.Middleware;
 
@@ -15,6 +16,7 @@ internal sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) :
         {
             NotFoundDomainException => (StatusCodes.Status404NotFound, "Not Found"),
             ConflictDomainException => (StatusCodes.Status409Conflict, "Conflict"),
+            DbUpdateException => (StatusCodes.Status409Conflict, "Conflict"),
             ArgumentException => (StatusCodes.Status400BadRequest, "Bad Request"),
             _ => (StatusCodes.Status500InternalServerError, "Internal Server Error")
         };
