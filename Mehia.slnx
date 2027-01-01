@@ -1,6 +1,5 @@
 <Solution>
   <Folder Name="/Solution Items/">
-    <File Path="../../../../Skills/Dotnet/skill-dotnet-webapi.md" />
     <File Path=".github/sistema_de_dise_o_mehia.md" />
     <File Path="Logo.png" />
     <File Path="README.md" />
@@ -12,5 +11,7 @@
     <Project Path="Mehia.Infrastructure/Mehia.Infrastructure.csproj" />
     <Project Path="Mehia.Shared/Mehia.Shared.csproj" />
   </Folder>
-  <Folder Name="/Tests/" />
+  <Folder Name="/Tests/">
+    <Project Path="Mehia.Application.Tests/Mehia.Application.Tests.csproj" />
+  </Folder>
 </Solution>
