@@ -13,15 +13,14 @@ public sealed class IdentityService(IDbContextFactory<DB_MehiaDbContext> context
 
     #region Roles
 
-    public async Task<IReadOnlyList<RoleResponse>> GetRolesAsync(CancellationToken cancellationToken)
+    public async Task<PagedResult<RoleResponse>> GetRolesAsync(PagedRequest page, CancellationToken cancellationToken)
     {
         await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
-        var roles = await dbContext.Roles
-            .AsNoTracking()
-            .OrderBy(r => r.Nombre)
-            .ToListAsync(cancellationToken);
-
-        return roles.Select(ToRoleResponse).ToList();
+        var query = dbContext.Roles.AsNoTracking().OrderBy(r => r.Nombre);
+        var total = await query.CountAsync(cancellationToken);
+        var items = (await query.Skip((page.NormalizedPage - 1) * page.NormalizedPageSize).Take(page.NormalizedPageSize).ToListAsync(cancellationToken))
+            .Select(ToRoleResponse).ToList();
+        return new PagedResult<RoleResponse>(items, page.NormalizedPage, page.NormalizedPageSize, total);
     }
 
     public async Task<RoleResponse?> GetRoleByIdAsync(int id, CancellationToken cancellationToken)
@@ -37,14 +36,17 @@ public sealed class IdentityService(IDbContextFactory<DB_MehiaDbContext> context
     public async Task<RoleResponse> CreateRoleAsync(CreateRoleRequest request, CancellationToken cancellationToken)
     {
         await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var name = request.Name.Trim();
+        await EnsureRoleNameIsUniqueAsync(dbContext, name, null, cancellationToken);
+
         var role = new Role
         {
-            Nombre = request.Name.Trim(),
+            Nombre = name,
             Descripcion = request.Description?.Trim()
         };
 
         dbContext.Roles.Add(role);
-        await dbContext.SaveChangesAsync(cancellationToken);
+        await PostgresErrorTranslator.ExecuteAsync(() => dbContext.SaveChangesAsync(cancellationToken));
         return ToRoleResponse(role);
     }
 
@@ -55,10 +57,13 @@ public sealed class IdentityService(IDbContextFactory<DB_MehiaDbContext> context
             .FirstOrDefaultAsync(r => r.IdRol == id, cancellationToken)
             ?? throw new NotFoundDomainException("El rol no existe.");
 
-        role.Nombre = request.Name.Trim();
+        var name = request.Name.Trim();
+        await EnsureRoleNameIsUniqueAsync(dbContext, name, id, cancellationToken);
+
+        role.Nombre = name;
         role.Descripcion = request.Description?.Trim();
 
-        await dbContext.SaveChangesAsync(cancellationToken);
+        await PostgresErrorTranslator.ExecuteAsync(() => dbContext.SaveChangesAsync(cancellationToken));
         return ToRoleResponse(role);
     }
 
@@ -69,23 +74,28 @@ public sealed class IdentityService(IDbContextFactory<DB_MehiaDbContext> context
             .FirstOrDefaultAsync(r => r.IdRol == id, cancellationToken)
             ?? throw new NotFoundDomainException("El rol no existe.");
 
+        if (await dbContext.Usuarios.AnyAsync(u => u.IdRol == id, cancellationToken))
+            throw new ConflictDomainException("El rol tiene usuarios asociados y no se puede eliminar.");
+
         dbContext.Roles.Remove(role);
-        await dbContext.SaveChangesAsync(cancellationToken);
+        await PostgresErrorTranslator.ExecuteAsync(() => dbContext.SaveChangesAsync(cancellationToken));
     }
 
     #endregion
 
     #region Usuarios
 
-    public async Task<IReadOnlyList<UsuarioResponse>> GetUsuariosAsync(CancellationToken cancellationToken)
+    public async Task<PagedResult<UsuarioResponse>> GetUsuariosAsync(PagedRequest page, bool? active, int? roleId, CancellationToken cancellationToken)
     {
         await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
-        var usuarios = await dbContext.Usuarios
-            .AsNoTracking()
-            .OrderBy(u => u.Nombrecompleto)
-            .ToListAsync(cancellationToken);
-
-        return usuarios.Select(ToUsuarioResponse).ToList();
+        var query = dbContext.Usuarios.AsNoTracking().AsQueryable();
+        if (active.HasValue) query = query.Where(u => u.Activo == active.Value);
+        if (roleId.HasValue) query = query.Where(u => u.IdRol == roleId.Value);
+        query = query.OrderBy(u => u.Nombrecompleto);
+        var total = await query.CountAsync(cancellationToken);
+        var items = (await query.Skip((page.NormalizedPage - 1) * page.NormalizedPageSize).Take(page.NormalizedPageSize).ToListAsync(cancellationToken))
+            .Select(ToUsuarioResponse).ToList();
+        return new PagedResult<UsuarioResponse>(items, page.NormalizedPage, page.NormalizedPageSize, total);
     }
 
     public async Task<UsuarioResponse?> GetUsuarioByIdAsync(int id, CancellationToken cancellationToken)
@@ -103,11 +113,14 @@ public sealed class IdentityService(IDbContextFactory<DB_MehiaDbContext> context
         await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
         await EnsureRoleExistsAsync(dbContext, request.RoleId, cancellationToken);
 
+        var email = request.Email.Trim().ToLowerInvariant();
+        await EnsureUsuarioEmailIsUniqueAsync(dbContext, email, null, cancellationToken);
+
         var usuario = new Usuario
         {
             IdRol = request.RoleId,
             Nombrecompleto = request.FullName.Trim(),
-            Email = request.Email.Trim().ToLowerInvariant(),
+            Email = email,
             Telefono = request.Phone?.Trim(),
             Activo = request.Active,
             Fechacreacion = DateTime.UtcNow
@@ -115,7 +128,7 @@ public sealed class IdentityService(IDbContextFactory<DB_MehiaDbContext> context
         usuario.Passwordhash = _passwordHasher.HashPassword(usuario, request.Password);
 
         dbContext.Usuarios.Add(usuario);
-        await dbContext.SaveChangesAsync(cancellationToken);
+        await PostgresErrorTranslator.ExecuteAsync(() => dbContext.SaveChangesAsync(cancellationToken));
         return ToUsuarioResponse(usuario);
     }
 
@@ -128,9 +141,12 @@ public sealed class IdentityService(IDbContextFactory<DB_MehiaDbContext> context
 
         await EnsureRoleExistsAsync(dbContext, request.RoleId, cancellationToken);
 
+        var email = request.Email.Trim().ToLowerInvariant();
+        await EnsureUsuarioEmailIsUniqueAsync(dbContext, email, id, cancellationToken);
+
         usuario.IdRol = request.RoleId;
         usuario.Nombrecompleto = request.FullName.Trim();
-        usuario.Email = request.Email.Trim().ToLowerInvariant();
+        usuario.Email = email;
         usuario.Telefono = request.Phone?.Trim();
         usuario.Activo = request.Active;
 
@@ -139,7 +155,7 @@ public sealed class IdentityService(IDbContextFactory<DB_MehiaDbContext> context
             usuario.Passwordhash = _passwordHasher.HashPassword(usuario, request.NewPassword);
         }
 
-        await dbContext.SaveChangesAsync(cancellationToken);
+        await PostgresErrorTranslator.ExecuteAsync(() => dbContext.SaveChangesAsync(cancellationToken));
         return ToUsuarioResponse(usuario);
     }
 
@@ -150,23 +166,23 @@ public sealed class IdentityService(IDbContextFactory<DB_MehiaDbContext> context
             .FirstOrDefaultAsync(u => u.IdUsuario == id, cancellationToken)
             ?? throw new NotFoundDomainException("El usuario no existe.");
 
-        dbContext.Usuarios.Remove(usuario);
-        await dbContext.SaveChangesAsync(cancellationToken);
+        // Borrado lógico: se conserva el historial de compras, facturas, pagos y cierres.
+        usuario.Activo = false;
+        await PostgresErrorTranslator.ExecuteAsync(() => dbContext.SaveChangesAsync(cancellationToken));
     }
 
     #endregion
 
     #region Clientes
 
-    public async Task<IReadOnlyList<ClienteResponse>> GetClientesAsync(CancellationToken cancellationToken)
+    public async Task<PagedResult<ClienteResponse>> GetClientesAsync(PagedRequest page, CancellationToken cancellationToken)
     {
         await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
-        var clientes = await dbContext.Clientes
-            .AsNoTracking()
-            .OrderBy(c => c.Nombrecompleto)
-            .ToListAsync(cancellationToken);
-
-        return clientes.Select(ToClienteResponse).ToList();
+        var query = dbContext.Clientes.AsNoTracking().OrderBy(c => c.Nombrecompleto);
+        var total = await query.CountAsync(cancellationToken);
+        var items = (await query.Skip((page.NormalizedPage - 1) * page.NormalizedPageSize).Take(page.NormalizedPageSize).ToListAsync(cancellationToken))
+            .Select(ToClienteResponse).ToList();
+        return new PagedResult<ClienteResponse>(items, page.NormalizedPage, page.NormalizedPageSize, total);
     }
 
     public async Task<ClienteResponse?> GetClienteByIdAsync(int id, CancellationToken cancellationToken)
@@ -199,7 +215,7 @@ public sealed class IdentityService(IDbContextFactory<DB_MehiaDbContext> context
         };
 
         dbContext.Clientes.Add(cliente);
-        await dbContext.SaveChangesAsync(cancellationToken);
+        await PostgresErrorTranslator.ExecuteAsync(() => dbContext.SaveChangesAsync(cancellationToken));
         return ToClienteResponse(cliente);
     }
 
@@ -221,9 +237,10 @@ public sealed class IdentityService(IDbContextFactory<DB_MehiaDbContext> context
         cliente.Telefono = request.Phone.Trim();
         cliente.Email = request.Email?.Trim();
         cliente.Direccion = request.Address?.Trim();
-        cliente.Fecharegistro = request.RegisteredAt.UtcDateTime;
+        if (request.RegisteredAt.HasValue)
+            cliente.Fecharegistro = request.RegisteredAt.Value.UtcDateTime;
 
-        await dbContext.SaveChangesAsync(cancellationToken);
+        await PostgresErrorTranslator.ExecuteAsync(() => dbContext.SaveChangesAsync(cancellationToken));
         return ToClienteResponse(cliente);
     }
 
@@ -234,23 +251,29 @@ public sealed class IdentityService(IDbContextFactory<DB_MehiaDbContext> context
             .FirstOrDefaultAsync(c => c.IdCliente == id, cancellationToken)
             ?? throw new NotFoundDomainException("El cliente no existe.");
 
+        var hasOrders = await dbContext.Pedidos.AnyAsync(p => p.IdCliente == id, cancellationToken)
+            || await dbContext.Cotizaciones.AnyAsync(c => c.IdCliente == id, cancellationToken);
+        if (hasOrders)
+            throw new ConflictDomainException("El cliente tiene cotizaciones o pedidos registrados y no se puede eliminar.");
+
         dbContext.Clientes.Remove(cliente);
-        await dbContext.SaveChangesAsync(cancellationToken);
+        await PostgresErrorTranslator.ExecuteAsync(() => dbContext.SaveChangesAsync(cancellationToken));
     }
 
     #endregion
 
     #region Proveedores
 
-    public async Task<IReadOnlyList<ProveedorResponse>> GetProveedoresAsync(CancellationToken cancellationToken)
+    public async Task<PagedResult<ProveedorResponse>> GetProveedoresAsync(PagedRequest page, bool? active, CancellationToken cancellationToken)
     {
         await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
-        var proveedores = await dbContext.Proveedores
-            .AsNoTracking()
-            .OrderBy(p => p.Nombreempresa)
-            .ToListAsync(cancellationToken);
-
-        return proveedores.Select(ToProveedorResponse).ToList();
+        var query = dbContext.Proveedores.AsNoTracking().AsQueryable();
+        if (active.HasValue) query = query.Where(p => p.Activo == active.Value);
+        query = query.OrderBy(p => p.Nombreempresa);
+        var total = await query.CountAsync(cancellationToken);
+        var items = (await query.Skip((page.NormalizedPage - 1) * page.NormalizedPageSize).Take(page.NormalizedPageSize).ToListAsync(cancellationToken))
+            .Select(ToProveedorResponse).ToList();
+        return new PagedResult<ProveedorResponse>(items, page.NormalizedPage, page.NormalizedPageSize, total);
     }
 
     public async Task<ProveedorResponse?> GetProveedorByIdAsync(int id, CancellationToken cancellationToken)
@@ -278,7 +301,7 @@ public sealed class IdentityService(IDbContextFactory<DB_MehiaDbContext> context
         };
 
         dbContext.Proveedores.Add(proveedor);
-        await dbContext.SaveChangesAsync(cancellationToken);
+        await PostgresErrorTranslator.ExecuteAsync(() => dbContext.SaveChangesAsync(cancellationToken));
         return ToProveedorResponse(proveedor);
     }
 
@@ -297,7 +320,7 @@ public sealed class IdentityService(IDbContextFactory<DB_MehiaDbContext> context
         proveedor.Direccion = request.Address?.Trim();
         proveedor.Activo = request.Active;
 
-        await dbContext.SaveChangesAsync(cancellationToken);
+        await PostgresErrorTranslator.ExecuteAsync(() => dbContext.SaveChangesAsync(cancellationToken));
         return ToProveedorResponse(proveedor);
     }
 
@@ -308,8 +331,9 @@ public sealed class IdentityService(IDbContextFactory<DB_MehiaDbContext> context
             .FirstOrDefaultAsync(p => p.IdProveedor == id, cancellationToken)
             ?? throw new NotFoundDomainException("El proveedor no existe.");
 
-        dbContext.Proveedores.Remove(proveedor);
-        await dbContext.SaveChangesAsync(cancellationToken);
+        // Borrado lógico: se conserva el historial de compras de materiales.
+        proveedor.Activo = false;
+        await PostgresErrorTranslator.ExecuteAsync(() => dbContext.SaveChangesAsync(cancellationToken));
     }
 
     #endregion
@@ -330,6 +354,20 @@ public sealed class IdentityService(IDbContextFactory<DB_MehiaDbContext> context
         {
             throw new NotFoundDomainException("El usuario especificado no existe.");
         }
+    }
+
+    private static async Task EnsureRoleNameIsUniqueAsync(
+        DB_MehiaDbContext dbContext, string name, int? excludeRoleId, CancellationToken cancellationToken)
+    {
+        if (await dbContext.Roles.AnyAsync(r => r.Nombre == name && r.IdRol != excludeRoleId, cancellationToken))
+            throw new ConflictDomainException("Ya existe un rol con ese nombre.");
+    }
+
+    private static async Task EnsureUsuarioEmailIsUniqueAsync(
+        DB_MehiaDbContext dbContext, string email, int? excludeUserId, CancellationToken cancellationToken)
+    {
+        if (await dbContext.Usuarios.AnyAsync(u => u.Email == email && u.IdUsuario != excludeUserId, cancellationToken))
+            throw new ConflictDomainException("Ya existe un usuario con ese correo electrónico.");
     }
 
     private static RoleResponse ToRoleResponse(Role role) =>

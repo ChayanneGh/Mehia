@@ -2,6 +2,7 @@ using Mehia.Domain.Exceptions;
 using Mehia.Infrastructure.Data;
 using Mehia.Infrastructure.Models;
 using Mehia.Shared.DTOs;
+using Mehia.Shared.Enums;
 using Microsoft.EntityFrameworkCore;
 
 namespace Mehia.Application.Services;
@@ -10,15 +11,15 @@ public sealed class InventoryService(IDbContextFactory<DB_MehiaDbContext> contex
 {
     #region Materiales
 
-    public async Task<IReadOnlyList<MaterialResponse>> GetMaterialsAsync(CancellationToken cancellationToken)
+    public async Task<PagedResult<MaterialResponse>> GetMaterialsAsync(PagedRequest page, CancellationToken cancellationToken)
     {
         await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
-        var materials = await dbContext.Materiales
-            .AsNoTracking()
-            .OrderBy(m => m.Nombre)
+        var query = dbContext.Materiales.AsNoTracking().OrderBy(m => m.Nombre);
+        var total = await query.CountAsync(cancellationToken);
+        var items = await query.Skip((page.NormalizedPage - 1) * page.NormalizedPageSize).Take(page.NormalizedPageSize)
+            .Select(m => new MaterialResponse(m.IdMaterial, m.Nombre, Enum.Parse<MaterialType>(m.Tipo), m.Unidadmedida, m.Stockactual, m.Costopromedio, m.Stockminimo))
             .ToListAsync(cancellationToken);
-
-        return materials.Select(ToMaterialResponse).ToList();
+        return new PagedResult<MaterialResponse>(items, page.NormalizedPage, page.NormalizedPageSize, total);
     }
 
     public async Task<MaterialResponse?> GetMaterialByIdAsync(int id, CancellationToken cancellationToken)
@@ -33,64 +34,82 @@ public sealed class InventoryService(IDbContextFactory<DB_MehiaDbContext> contex
 
     public async Task<MaterialResponse> CreateMaterialAsync(CreateMaterialRequest request, CancellationToken cancellationToken)
     {
-        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
-        var material = new Materiale
+        return await PostgresErrorTranslator.ExecuteAsync(async () =>
         {
-            Nombre = request.Name.Trim(),
-            Tipo = request.Type.Trim(),
-            Unidadmedida = request.UnitOfMeasure.Trim(),
-            Stockactual = request.CurrentStock,
-            Costopromedio = request.AverageCost,
-            Stockminimo = request.MinimumStock
-        };
+            await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
+            var material = new Materiale
+            {
+                Nombre = request.Name.Trim(),
+                Tipo = request.Type.ToString(),
+                Unidadmedida = request.UnitOfMeasure.Trim(),
+                Stockactual = request.CurrentStock,
+                Costopromedio = request.AverageCost,
+                Stockminimo = request.MinimumStock
+            };
 
-        dbContext.Materiales.Add(material);
-        await dbContext.SaveChangesAsync(cancellationToken);
-        return ToMaterialResponse(material);
+            dbContext.Materiales.Add(material);
+            await dbContext.SaveChangesAsync(cancellationToken);
+            await dbContext.Entry(material).ReloadAsync(cancellationToken);
+            return ToMaterialResponse(material);
+        });
     }
 
     public async Task<MaterialResponse> UpdateMaterialAsync(int id, UpdateMaterialRequest request, CancellationToken cancellationToken)
     {
-        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
-        var material = await dbContext.Materiales
-            .FirstOrDefaultAsync(m => m.IdMaterial == id, cancellationToken)
-            ?? throw new NotFoundDomainException("El material no existe.");
+        return await PostgresErrorTranslator.ExecuteAsync(async () =>
+        {
+            await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
+            // El token de concurrencia xmin evita last-write-wins entre editores.
+            var material = await dbContext.Materiales
+                .FirstOrDefaultAsync(m => m.IdMaterial == id, cancellationToken)
+                ?? throw new NotFoundDomainException("El material no existe.");
 
-        material.Nombre = request.Name.Trim();
-        material.Tipo = request.Type.Trim();
-        material.Unidadmedida = request.UnitOfMeasure.Trim();
-        material.Stockactual = request.CurrentStock;
-        material.Costopromedio = request.AverageCost;
-        material.Stockminimo = request.MinimumStock;
+            material.Nombre = request.Name.Trim();
+            material.Tipo = request.Type.ToString();
+            material.Unidadmedida = request.UnitOfMeasure.Trim();
+            material.Stockminimo = request.MinimumStock;
 
-        await dbContext.SaveChangesAsync(cancellationToken);
-        return ToMaterialResponse(material);
+            await dbContext.SaveChangesAsync(cancellationToken);
+            await dbContext.Entry(material).ReloadAsync(cancellationToken);
+            return ToMaterialResponse(material);
+        });
     }
 
     public async Task DeleteMaterialAsync(int id, CancellationToken cancellationToken)
     {
-        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
-        var material = await dbContext.Materiales
-            .FirstOrDefaultAsync(m => m.IdMaterial == id, cancellationToken)
-            ?? throw new NotFoundDomainException("El material no existe.");
+        await PostgresErrorTranslator.ExecuteAsync(async () =>
+        {
+            await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
+            var material = await dbContext.Materiales
+                .FirstOrDefaultAsync(m => m.IdMaterial == id, cancellationToken)
+                ?? throw new NotFoundDomainException("El material no existe.");
 
-        dbContext.Materiales.Remove(material);
-        await dbContext.SaveChangesAsync(cancellationToken);
+            var hasMovements = await dbContext.Detallecompras.AnyAsync(d => d.IdMaterial == id, cancellationToken)
+                || await dbContext.Pedidomateriales.AnyAsync(pm => pm.IdMaterial == id, cancellationToken);
+            if (hasMovements)
+                throw new ConflictDomainException("El material tiene compras o consumos registrados y no se puede eliminar.");
+
+            dbContext.Materiales.Remove(material);
+            await dbContext.SaveChangesAsync(cancellationToken);
+        });
     }
 
     #endregion
 
     #region Compras de Materiales
 
-    public async Task<IReadOnlyList<CompraMaterialResponse>> GetComprasAsync(CancellationToken cancellationToken)
+    public async Task<PagedResult<CompraMaterialResponse>> GetComprasAsync(PagedRequest page, int? supplierId, DateTimeOffset? desde, DateTimeOffset? hasta, CancellationToken cancellationToken)
     {
         await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
-        var compras = await dbContext.Compramaterials
-            .AsNoTracking()
-            .OrderByDescending(c => c.Fechacompra)
-            .ToListAsync(cancellationToken);
-
-        return compras.Select(ToCompraResponse).ToList();
+        var query = dbContext.Compramaterials.AsNoTracking().AsQueryable();
+        if (supplierId.HasValue) query = query.Where(c => c.IdProveedor == supplierId.Value);
+        if (desde.HasValue) query = query.Where(c => c.Fechacompra >= desde.Value.UtcDateTime);
+        if (hasta.HasValue) query = query.Where(c => c.Fechacompra <= hasta.Value.UtcDateTime);
+        query = query.OrderByDescending(c => c.Fechacompra);
+        var total = await query.CountAsync(cancellationToken);
+        var items = (await query.Skip((page.NormalizedPage - 1) * page.NormalizedPageSize).Take(page.NormalizedPageSize).ToListAsync(cancellationToken))
+            .Select(ToCompraResponse).ToList();
+        return new PagedResult<CompraMaterialResponse>(items, page.NormalizedPage, page.NormalizedPageSize, total);
     }
 
     public async Task<CompraMaterialResponse?> GetCompraByIdAsync(int id, CancellationToken cancellationToken)
@@ -105,70 +124,100 @@ public sealed class InventoryService(IDbContextFactory<DB_MehiaDbContext> contex
 
     public async Task<CompraMaterialResponse> CreateCompraAsync(CreateCompraMaterialRequest request, CancellationToken cancellationToken)
     {
-        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
-        await EnsureProveedorExistsAsync(dbContext, request.SupplierId, cancellationToken);
-        await EnsureUsuarioExistsAsync(dbContext, request.RegisteredByUserId, cancellationToken);
-
-        var compra = new Compramaterial
+        return await PostgresErrorTranslator.ExecuteAsync(async () =>
         {
-            IdProveedor = request.SupplierId,
-            IdUsuarioregistro = request.RegisteredByUserId,
-            Numerofacturaproveedor = request.SupplierInvoiceNumber?.Trim(),
-            Fechacompra = (request.PurchasedAt ?? DateTimeOffset.UtcNow).UtcDateTime,
-            Totalcompra = request.Total,
-            Observaciones = request.Notes?.Trim()
-        };
+            await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
+            await using var tx = await PostgresErrorTranslator.BeginBusinessTransactionAsync(dbContext, cancellationToken);
+            await EnsureProveedorActivoAsync(dbContext, request.SupplierId, cancellationToken);
+            await EnsureUsuarioActivoAsync(dbContext, request.RegisteredByUserId, cancellationToken);
 
-        dbContext.Compramaterials.Add(compra);
-        await dbContext.SaveChangesAsync(cancellationToken);
-        return ToCompraResponse(compra);
+            var compra = new Compramaterial
+            {
+                IdProveedor = request.SupplierId,
+                IdUsuarioregistro = request.RegisteredByUserId,
+                Numerofacturaproveedor = request.SupplierInvoiceNumber?.Trim(),
+                Fechacompra = (request.PurchasedAt ?? DateTimeOffset.UtcNow).UtcDateTime,
+                Totalcompra = 0, // lo calcula el trigger sobre detallecompra
+                Observaciones = request.Notes?.Trim()
+            };
+
+            dbContext.Compramaterials.Add(compra);
+            await dbContext.SaveChangesAsync(cancellationToken);
+            await tx.CommitAsync(cancellationToken);
+            return ToCompraResponse(compra);
+        });
     }
 
     public async Task<CompraMaterialResponse> UpdateCompraAsync(int id, UpdateCompraMaterialRequest request, CancellationToken cancellationToken)
     {
-        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
-        var compra = await dbContext.Compramaterials
-            .FirstOrDefaultAsync(c => c.IdCompra == id, cancellationToken)
-            ?? throw new NotFoundDomainException("La compra de material no existe.");
+        return await PostgresErrorTranslator.ExecuteAsync(async () =>
+        {
+            await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
+            await using var tx = await PostgresErrorTranslator.BeginBusinessTransactionAsync(dbContext, cancellationToken);
+            var compra = await dbContext.Compramaterials
+                .FirstOrDefaultAsync(c => c.IdCompra == id, cancellationToken)
+                ?? throw new NotFoundDomainException("La compra de material no existe.");
 
-        await EnsureProveedorExistsAsync(dbContext, request.SupplierId, cancellationToken);
-        await EnsureUsuarioExistsAsync(dbContext, request.RegisteredByUserId, cancellationToken);
+            await EnsureProveedorActivoAsync(dbContext, request.SupplierId, cancellationToken);
+            await EnsureUsuarioActivoAsync(dbContext, request.RegisteredByUserId, cancellationToken);
 
-        compra.IdProveedor = request.SupplierId;
-        compra.IdUsuarioregistro = request.RegisteredByUserId;
-        compra.Numerofacturaproveedor = request.SupplierInvoiceNumber?.Trim();
-        compra.Fechacompra = request.PurchasedAt.UtcDateTime;
-        compra.Totalcompra = request.Total;
-        compra.Observaciones = request.Notes?.Trim();
+            compra.IdProveedor = request.SupplierId;
+            compra.IdUsuarioregistro = request.RegisteredByUserId;
+            compra.Numerofacturaproveedor = request.SupplierInvoiceNumber?.Trim();
+            if (request.PurchasedAt.HasValue)
+                compra.Fechacompra = request.PurchasedAt.Value.UtcDateTime;
+            compra.Observaciones = request.Notes?.Trim();
 
-        await dbContext.SaveChangesAsync(cancellationToken);
-        return ToCompraResponse(compra);
+            await dbContext.SaveChangesAsync(cancellationToken);
+            await dbContext.Entry(compra).ReloadAsync(cancellationToken);
+            await tx.CommitAsync(cancellationToken);
+            return ToCompraResponse(compra);
+        });
     }
 
     public async Task DeleteCompraAsync(int id, CancellationToken cancellationToken)
     {
-        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
-        var compra = await dbContext.Compramaterials
-            .FirstOrDefaultAsync(c => c.IdCompra == id, cancellationToken)
-            ?? throw new NotFoundDomainException("La compra de material no existe.");
+        await PostgresErrorTranslator.ExecuteAsync(async () =>
+        {
+            await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
+            await using var tx = await PostgresErrorTranslator.BeginBusinessTransactionAsync(dbContext, cancellationToken);
+            var compra = await dbContext.Compramaterials
+                .FirstOrDefaultAsync(c => c.IdCompra == id, cancellationToken)
+                ?? throw new NotFoundDomainException("La compra de material no existe.");
 
-        dbContext.Compramaterials.Remove(compra);
-        await dbContext.SaveChangesAsync(cancellationToken);
+            // El borrado en cascada de las líneas dispara los triggers que revierten el stock.
+            var detalles = await dbContext.Detallecompras
+                .Where(d => d.IdCompra == id)
+                .ToListAsync(cancellationToken);
+            foreach (var detalle in detalles)
+            {
+                await EnsureStockDisponibleParaRevertirAsync(dbContext, detalle.IdMaterial, detalle.Cantidad, cancellationToken);
+            }
+
+            dbContext.Compramaterials.Remove(compra);
+            await dbContext.SaveChangesAsync(cancellationToken);
+            await tx.CommitAsync(cancellationToken);
+        });
     }
 
     #endregion
 
     #region Detalle de Compras
 
-    public async Task<IReadOnlyList<DetalleCompraResponse>> GetDetallesCompraAsync(CancellationToken cancellationToken)
+    public async Task<PagedResult<DetalleCompraResponse>> GetDetallesCompraAsync(PagedRequest page, int? purchaseId, int? materialId, CancellationToken cancellationToken)
     {
-        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
-        var detalles = await dbContext.Detallecompras
-            .AsNoTracking()
-            .OrderBy(d => d.IdDetalle)
-            .ToListAsync(cancellationToken);
+        if (!purchaseId.HasValue)
+            throw new ArgumentException("El identificador de la compra (purchaseId) es obligatorio para listar sus detalles.");
 
-        return detalles.Select(ToDetalleResponse).ToList();
+        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var query = dbContext.Detallecompras.AsNoTracking().AsQueryable();
+        query = query.Where(d => d.IdCompra == purchaseId.Value);
+        if (materialId.HasValue) query = query.Where(d => d.IdMaterial == materialId.Value);
+        query = query.OrderBy(d => d.IdDetalle);
+        var total = await query.CountAsync(cancellationToken);
+        var items = (await query.Skip((page.NormalizedPage - 1) * page.NormalizedPageSize).Take(page.NormalizedPageSize).ToListAsync(cancellationToken))
+            .Select(ToDetalleResponse).ToList();
+        return new PagedResult<DetalleCompraResponse>(items, page.NormalizedPage, page.NormalizedPageSize, total);
     }
 
     public async Task<DetalleCompraResponse?> GetDetalleCompraByIdAsync(int id, CancellationToken cancellationToken)
@@ -183,94 +232,120 @@ public sealed class InventoryService(IDbContextFactory<DB_MehiaDbContext> contex
 
     public async Task<DetalleCompraResponse> CreateDetalleCompraAsync(CreateDetalleCompraRequest request, CancellationToken cancellationToken)
     {
-        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
-        await EnsureCompraExistsAsync(dbContext, request.PurchaseId, cancellationToken);
-        await EnsureMaterialExistsAsync(dbContext, request.MaterialId, cancellationToken);
-
-        var detalle = new Detallecompra
+        return await PostgresErrorTranslator.ExecuteAsync(async () =>
         {
-            IdCompra = request.PurchaseId,
-            IdMaterial = request.MaterialId,
-            Cantidad = request.Quantity,
-            Costounitario = request.UnitCost,
-            Subtotal = request.Subtotal ?? (request.Quantity * request.UnitCost)
-        };
+            await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
+            await using var tx = await PostgresErrorTranslator.BeginBusinessTransactionAsync(dbContext, cancellationToken);
+            await EnsureCompraExistsAsync(dbContext, request.PurchaseId, cancellationToken);
+            await EnsureMaterialExistsAsync(dbContext, request.MaterialId, cancellationToken);
 
-        dbContext.Detallecompras.Add(detalle);
-        await dbContext.SaveChangesAsync(cancellationToken);
-        return ToDetalleResponse(detalle);
+            var detalle = new Detallecompra
+            {
+                IdCompra = request.PurchaseId,
+                IdMaterial = request.MaterialId,
+                Cantidad = request.Quantity,
+                Costounitario = request.UnitCost
+            };
+
+            dbContext.Detallecompras.Add(detalle);
+            await dbContext.SaveChangesAsync(cancellationToken);
+            await dbContext.Entry(detalle).ReloadAsync(cancellationToken);
+            await tx.CommitAsync(cancellationToken);
+            return ToDetalleResponse(detalle);
+        });
     }
 
     public async Task<DetalleCompraResponse> UpdateDetalleCompraAsync(int id, UpdateDetalleCompraRequest request, CancellationToken cancellationToken)
     {
-        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
-        var detalle = await dbContext.Detallecompras
-            .FirstOrDefaultAsync(d => d.IdDetalle == id, cancellationToken)
-            ?? throw new NotFoundDomainException("El detalle de compra no existe.");
+        return await PostgresErrorTranslator.ExecuteAsync(async () =>
+        {
+            await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
+            await using var tx = await PostgresErrorTranslator.BeginBusinessTransactionAsync(dbContext, cancellationToken);
+            var detalle = await dbContext.Detallecompras
+                .FirstOrDefaultAsync(d => d.IdDetalle == id, cancellationToken)
+                ?? throw new NotFoundDomainException("El detalle de compra no existe.");
 
-        await EnsureCompraExistsAsync(dbContext, request.PurchaseId, cancellationToken);
-        await EnsureMaterialExistsAsync(dbContext, request.MaterialId, cancellationToken);
+            await EnsureCompraExistsAsync(dbContext, request.PurchaseId, cancellationToken);
+            await EnsureMaterialExistsAsync(dbContext, request.MaterialId, cancellationToken);
 
-        detalle.IdCompra = request.PurchaseId;
-        detalle.IdMaterial = request.MaterialId;
-        detalle.Cantidad = request.Quantity;
-        detalle.Costounitario = request.UnitCost;
-        detalle.Subtotal = request.Subtotal ?? (request.Quantity * request.UnitCost);
+            if (detalle.IdMaterial == request.MaterialId && request.Quantity < detalle.Cantidad)
+            {
+                await EnsureStockDisponibleParaRevertirAsync(
+                    dbContext, detalle.IdMaterial, detalle.Cantidad - request.Quantity, cancellationToken);
+            }
 
-        await dbContext.SaveChangesAsync(cancellationToken);
-        return ToDetalleResponse(detalle);
+            detalle.IdCompra = request.PurchaseId;
+            detalle.IdMaterial = request.MaterialId;
+            detalle.Cantidad = request.Quantity;
+            detalle.Costounitario = request.UnitCost;
+
+            await dbContext.SaveChangesAsync(cancellationToken);
+            await dbContext.Entry(detalle).ReloadAsync(cancellationToken);
+            await tx.CommitAsync(cancellationToken);
+            return ToDetalleResponse(detalle);
+        });
     }
 
     public async Task DeleteDetalleCompraAsync(int id, CancellationToken cancellationToken)
     {
-        await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
-        var detalle = await dbContext.Detallecompras
-            .FirstOrDefaultAsync(d => d.IdDetalle == id, cancellationToken)
-            ?? throw new NotFoundDomainException("El detalle de compra no existe.");
+        await PostgresErrorTranslator.ExecuteAsync(async () =>
+        {
+            await using var dbContext = await contextFactory.CreateDbContextAsync(cancellationToken);
+            await using var tx = await PostgresErrorTranslator.BeginBusinessTransactionAsync(dbContext, cancellationToken);
+            var detalle = await dbContext.Detallecompras
+                .FirstOrDefaultAsync(d => d.IdDetalle == id, cancellationToken)
+                ?? throw new NotFoundDomainException("El detalle de compra no existe.");
 
-        dbContext.Detallecompras.Remove(detalle);
-        await dbContext.SaveChangesAsync(cancellationToken);
+            await EnsureStockDisponibleParaRevertirAsync(dbContext, detalle.IdMaterial, detalle.Cantidad, cancellationToken);
+
+            dbContext.Detallecompras.Remove(detalle);
+            await dbContext.SaveChangesAsync(cancellationToken);
+            await tx.CommitAsync(cancellationToken);
+        });
     }
 
     #endregion
 
-    private static async Task EnsureProveedorExistsAsync(DB_MehiaDbContext dbContext, int supplierId, CancellationToken cancellationToken)
+    private static async Task EnsureStockDisponibleParaRevertirAsync(
+        DB_MehiaDbContext dbContext, int materialId, decimal cantidad, CancellationToken cancellationToken)
     {
-        if (!await dbContext.Proveedores.AnyAsync(p => p.IdProveedor == supplierId, cancellationToken))
-        {
-            throw new NotFoundDomainException("El proveedor especificado no existe.");
-        }
+        var material = await dbContext.Materiales
+            .AsNoTracking()
+            .FirstOrDefaultAsync(m => m.IdMaterial == materialId, cancellationToken);
+        if (material is not null && material.Stockactual < cantidad)
+            throw new ConflictDomainException(
+                $"No se puede revertir {cantidad} unidades del material '{material.Nombre}': solo hay {material.Stockactual} en stock.");
     }
 
-    private static async Task EnsureUsuarioExistsAsync(DB_MehiaDbContext dbContext, int userId, CancellationToken cancellationToken)
+    private static async Task EnsureProveedorActivoAsync(DB_MehiaDbContext dbContext, int supplierId, CancellationToken cancellationToken)
     {
-        if (!await dbContext.Usuarios.AnyAsync(u => u.IdUsuario == userId, cancellationToken))
-        {
-            throw new NotFoundDomainException("El usuario especificado no existe.");
-        }
+        if (!await dbContext.Proveedores.AnyAsync(p => p.IdProveedor == supplierId && p.Activo, cancellationToken))
+            throw new NotFoundDomainException("El proveedor especificado no existe o está inactivo.");
+    }
+
+    private static async Task EnsureUsuarioActivoAsync(DB_MehiaDbContext dbContext, int userId, CancellationToken cancellationToken)
+    {
+        if (!await dbContext.Usuarios.AnyAsync(u => u.IdUsuario == userId && u.Activo, cancellationToken))
+            throw new NotFoundDomainException("El usuario especificado no existe o está inactivo.");
     }
 
     private static async Task EnsureCompraExistsAsync(DB_MehiaDbContext dbContext, int purchaseId, CancellationToken cancellationToken)
     {
         if (!await dbContext.Compramaterials.AnyAsync(c => c.IdCompra == purchaseId, cancellationToken))
-        {
             throw new NotFoundDomainException("La compra especificada no existe.");
-        }
     }
 
     private static async Task EnsureMaterialExistsAsync(DB_MehiaDbContext dbContext, int materialId, CancellationToken cancellationToken)
     {
         if (!await dbContext.Materiales.AnyAsync(m => m.IdMaterial == materialId, cancellationToken))
-        {
             throw new NotFoundDomainException("El material especificado no existe.");
-        }
     }
 
     private static MaterialResponse ToMaterialResponse(Materiale material) =>
         new(
             material.IdMaterial,
             material.Nombre,
-            material.Tipo,
+            Enum.Parse<MaterialType>(material.Tipo),
             material.Unidadmedida,
             material.Stockactual,
             material.Costopromedio,
