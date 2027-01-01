@@ -44,6 +44,12 @@ public partial class DB_MehiaDbContext : DbContext
 
     public virtual DbSet<Usuario> Usuarios { get; set; }
 
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        configurationBuilder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
+        configurationBuilder.Properties<DateTime?>().HaveConversion<NullableUtcDateTimeConverter>();
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<Catalogoproducto>(entity =>
@@ -91,7 +97,7 @@ public partial class DB_MehiaDbContext : DbContext
                 .HasColumnType("timestamp without time zone")
                 .HasColumnName("fechafinperiodo");
             entity.Property(e => e.Fechageneracioncierre)
-                .HasDefaultValueSql("CURRENT_TIMESTAMP")
+                .HasDefaultValueSql("(CURRENT_TIMESTAMP AT TIME ZONE 'UTC')")
                 .HasColumnType("timestamp without time zone")
                 .HasColumnName("fechageneracioncierre");
             entity.Property(e => e.Fechainicioperiodo)
@@ -113,6 +119,19 @@ public partial class DB_MehiaDbContext : DbContext
             entity.Property(e => e.Totalitbis)
                 .HasPrecision(18, 2)
                 .HasColumnName("totalitbis");
+            entity.Property(e => e.Anulado)
+                .HasDefaultValue(false)
+                .HasColumnName("anulado");
+            entity.Property(e => e.Fechaanulacion)
+                .HasColumnType("timestamp without time zone")
+                .HasColumnName("fechaanulacion");
+            entity.Property(e => e.Motivoanulacion)
+                .HasMaxLength(500)
+                .HasColumnName("motivoanulacion");
+            entity.Property(e => e.Esajuste)
+                .HasDefaultValue(false)
+                .HasColumnName("esajuste");
+            entity.Property(e => e.IdCierreRelacionado).HasColumnName("id_cierre_relacionado");
 
             entity.HasOne(d => d.IdUsuariocierreNavigation).WithMany(p => p.Cierresfiscales)
                 .HasForeignKey(d => d.IdUsuariocierre)
@@ -139,7 +158,7 @@ public partial class DB_MehiaDbContext : DbContext
                 .HasMaxLength(150)
                 .HasColumnName("email");
             entity.Property(e => e.Fecharegistro)
-                .HasDefaultValueSql("CURRENT_TIMESTAMP")
+                .HasDefaultValueSql("(CURRENT_TIMESTAMP AT TIME ZONE 'UTC')")
                 .HasColumnType("timestamp without time zone")
                 .HasColumnName("fecharegistro");
             entity.Property(e => e.IdUsuario).HasColumnName("id_usuario");
@@ -165,7 +184,7 @@ public partial class DB_MehiaDbContext : DbContext
                 .UseIdentityAlwaysColumn()
                 .HasColumnName("id_compra");
             entity.Property(e => e.Fechacompra)
-                .HasDefaultValueSql("CURRENT_TIMESTAMP")
+                .HasDefaultValueSql("(CURRENT_TIMESTAMP AT TIME ZONE 'UTC')")
                 .HasColumnType("timestamp without time zone")
                 .HasColumnName("fechacompra");
             entity.Property(e => e.IdProveedor).HasColumnName("id_proveedor");
@@ -215,7 +234,7 @@ public partial class DB_MehiaDbContext : DbContext
                 .HasDefaultValueSql("'Pendiente'::character varying")
                 .HasColumnName("estado");
             entity.Property(e => e.Fechacotizacion)
-                .HasDefaultValueSql("CURRENT_TIMESTAMP")
+                .HasDefaultValueSql("(CURRENT_TIMESTAMP AT TIME ZONE 'UTC')")
                 .HasColumnType("timestamp without time zone")
                 .HasColumnName("fechacotizacion");
             entity.Property(e => e.Fechavencimiento)
@@ -304,7 +323,7 @@ public partial class DB_MehiaDbContext : DbContext
                 .HasDefaultValueSql("'Pendiente'::character varying")
                 .HasColumnName("estadopago");
             entity.Property(e => e.Fechaemision)
-                .HasDefaultValueSql("CURRENT_TIMESTAMP")
+                .HasDefaultValueSql("(CURRENT_TIMESTAMP AT TIME ZONE 'UTC')")
                 .HasColumnType("timestamp without time zone")
                 .HasColumnName("fechaemision");
             entity.Property(e => e.IdCierre).HasColumnName("id_cierre");
@@ -325,6 +344,15 @@ public partial class DB_MehiaDbContext : DbContext
                 .HasPrecision(18, 2)
                 .HasComputedColumnSql("(subtotal + impuestos)", true)
                 .HasColumnName("totalfacturado");
+            entity.Property(e => e.Anulado)
+                .HasDefaultValue(false)
+                .HasColumnName("anulado");
+            entity.Property(e => e.Fechaanulacion)
+                .HasColumnType("timestamp without time zone")
+                .HasColumnName("fechaanulacion");
+            entity.Property(e => e.Motivoanulacion)
+                .HasMaxLength(500)
+                .HasColumnName("motivoanulacion");
 
             entity.HasOne(d => d.IdCierreNavigation).WithMany(p => p.Facturas)
                 .HasForeignKey(d => d.IdCierre)
@@ -375,7 +403,7 @@ public partial class DB_MehiaDbContext : DbContext
                 .UseIdentityAlwaysColumn()
                 .HasColumnName("id_pago");
             entity.Property(e => e.Fechapago)
-                .HasDefaultValueSql("CURRENT_TIMESTAMP")
+                .HasDefaultValueSql("(CURRENT_TIMESTAMP AT TIME ZONE 'UTC')")
                 .HasColumnType("timestamp without time zone")
                 .HasColumnName("fechapago");
             entity.Property(e => e.IdFactura).HasColumnName("id_factura");
@@ -389,6 +417,15 @@ public partial class DB_MehiaDbContext : DbContext
             entity.Property(e => e.Referenciatransaccion)
                 .HasMaxLength(100)
                 .HasColumnName("referenciatransaccion");
+            entity.Property(e => e.Anulado)
+                .HasDefaultValue(false)
+                .HasColumnName("anulado");
+            entity.Property(e => e.Fechaanulacion)
+                .HasColumnType("timestamp without time zone")
+                .HasColumnName("fechaanulacion");
+            entity.Property(e => e.Motivoanulacion)
+                .HasMaxLength(500)
+                .HasColumnName("motivoanulacion");
 
             entity.HasOne(d => d.IdFacturaNavigation).WithMany(p => p.Pagos)
                 .HasForeignKey(d => d.IdFactura)
@@ -418,7 +455,7 @@ public partial class DB_MehiaDbContext : DbContext
                 .HasDefaultValueSql("'Cotizado'::character varying")
                 .HasColumnName("estado");
             entity.Property(e => e.Fechacreacion)
-                .HasDefaultValueSql("CURRENT_TIMESTAMP")
+                .HasDefaultValueSql("(CURRENT_TIMESTAMP AT TIME ZONE 'UTC')")
                 .HasColumnType("timestamp without time zone")
                 .HasColumnName("fechacreacion");
             entity.Property(e => e.Fechaentregaestimada)
@@ -472,7 +509,7 @@ public partial class DB_MehiaDbContext : DbContext
                 .UseIdentityAlwaysColumn()
                 .HasColumnName("id_pedidoavance");
             entity.Property(e => e.Fecharegistro)
-                .HasDefaultValueSql("CURRENT_TIMESTAMP")
+                .HasDefaultValueSql("(CURRENT_TIMESTAMP AT TIME ZONE 'UTC')")
                 .HasColumnType("timestamp without time zone")
                 .HasColumnName("fecharegistro");
             entity.Property(e => e.Fotourl)
@@ -622,7 +659,7 @@ public partial class DB_MehiaDbContext : DbContext
                 .HasMaxLength(150)
                 .HasColumnName("email");
             entity.Property(e => e.Fechacreacion)
-                .HasDefaultValueSql("CURRENT_TIMESTAMP")
+                .HasDefaultValueSql("(CURRENT_TIMESTAMP AT TIME ZONE 'UTC')")
                 .HasColumnType("timestamp without time zone")
                 .HasColumnName("fechacreacion");
             entity.Property(e => e.IdRol).HasColumnName("id_rol");
@@ -640,7 +677,39 @@ public partial class DB_MehiaDbContext : DbContext
                 .HasConstraintName("usuarios_id_rol_fkey");
         });
 
+        // En PostgreSQL, xmin (system column) actúa como token de concurrencia optimista:
+        // dos transacciones editando la misma fila -> DbUpdateConcurrencyException (409)
+        // en lugar de last-write-wins. El proveedor InMemory de tests no lo soporta.
+        if (Database.IsNpgsql())
+        {
+            ConfigureXminConcurrencyTokens(modelBuilder);
+        }
+
         OnModelCreatingPartial(modelBuilder);
+    }
+
+    private static void ConfigureXminConcurrencyTokens(ModelBuilder modelBuilder)
+    {
+        Type[] entities =
+        [
+            typeof(Catalogoproducto), typeof(Cierresfiscale), typeof(Cliente),
+            typeof(Compramaterial), typeof(Cotizacione), typeof(Detallecompra),
+            typeof(Factura), typeof(Materiale), typeof(Pago), typeof(Pedido),
+            typeof(Pedidoavance), typeof(Pedidomateriale), typeof(Proveedore),
+            typeof(Role), typeof(Tipostrabajo), typeof(Usuario)
+        ];
+
+        // Npgsql expone la columna del sistema xmin (xid) como uint; al marcarla
+        // ValueGeneratedOnAddOrUpdate + IsConcurrencyToken, EF incluye xmin en el
+        // WHERE de UPDATE/DELETE y lo recupera con RETURNING tras cada escritura.
+        foreach (var entityType in entities)
+        {
+            modelBuilder.Entity(entityType)
+                .Property<uint>("xmin")
+                .HasColumnName("xmin")
+                .ValueGeneratedOnAddOrUpdate()
+                .IsConcurrencyToken();
+        }
     }
 
     partial void OnModelCreatingPartial(ModelBuilder modelBuilder);
