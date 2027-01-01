@@ -5,23 +5,17 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace Mehia.Api.Security;
 
-public sealed class JwtTokenService(IConfiguration configuration)
+public sealed class JwtTokenService(JwtSettings settings)
 {
     public (string Token, DateTimeOffset ExpiresAt) CreateToken(int userId, string email, string fullName, string role)
     {
-        var key = configuration["Jwt:Key"]
-            ?? throw new InvalidOperationException("Falta la configuración 'Jwt:Key'.");
-        if (key.Length < 32)
+        if (settings.Key.Length < 32)
         {
             throw new InvalidOperationException("La clave 'Jwt:Key' debe tener al menos 32 caracteres.");
         }
 
-        var issuer = configuration["Jwt:Issuer"] ?? "Mehia.Api";
-        var audience = configuration["Jwt:Audience"] ?? "Mehia.Client";
-        var expirationMinutes = configuration.GetValue<int?>("Jwt:ExpirationMinutes") ?? 120;
-
-        var expiresAt = DateTimeOffset.UtcNow.AddMinutes(expirationMinutes);
-        var signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key));
+        var expiresAt = DateTimeOffset.UtcNow.AddMinutes(settings.ExpirationMinutes);
+        var signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(settings.Key));
         var credentials = new SigningCredentials(signingKey, SecurityAlgorithms.HmacSha256);
 
         var claims = new[]
@@ -34,8 +28,8 @@ public sealed class JwtTokenService(IConfiguration configuration)
         };
 
         var token = new JwtSecurityToken(
-            issuer: issuer,
-            audience: audience,
+            issuer: settings.Issuer,
+            audience: settings.Audience,
             claims: claims,
             expires: expiresAt.UtcDateTime,
             signingCredentials: credentials);

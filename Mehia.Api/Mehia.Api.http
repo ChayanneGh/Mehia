@@ -1,23 +1,73 @@
 @Mehia.Api_HostAddress = http://localhost:5226
+@token = {{login.response.body.$.accessToken}}
+@refreshToken = {{login.response.body.$.refreshToken}}
 
-### OpenAPI
+### ============================================================
+### Autenticación y documentación
+### ============================================================
+
+### Login (obtiene JWT y refresh token)
+# @name login
+POST {{Mehia.Api_HostAddress}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@mehia.com",
+  "password": "CambiarEstaClave123!"
+}
+
+### Renovar JWT con refresh token (rotación de un solo uso)
+POST {{Mehia.Api_HostAddress}}/api/auth/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshToken}}"
+}
+
+### Cerrar sesión (revoca refresh token; requiere JWT)
+POST {{Mehia.Api_HostAddress}}/api/auth/logout
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshToken}}"
+}
+
+### OpenAPI (solo Development)
 GET {{Mehia.Api_HostAddress}}/openapi/v1.json
 Accept: application/json
 
-### Tipos de trabajo
-GET {{Mehia.Api_HostAddress}}/api/work-types
+### Scalar UI (solo Development)
+GET {{Mehia.Api_HostAddress}}/scalar/v1
+
+### ============================================================
+### Catálogo público (anónimo) e interno (Staff / Admin)
+### ============================================================
+
+### Catálogo público: solo productos con visibleOnWeb = true (paginado)
+GET {{Mehia.Api_HostAddress}}/api/public/catalog-products?page=1&pageSize=20
 Accept: application/json
 
-### Todos los productos
-GET {{Mehia.Api_HostAddress}}/api/catalog-products
+### Producto público por identificador (404 si está oculto)
+GET {{Mehia.Api_HostAddress}}/api/public/catalog-products/1
 Accept: application/json
 
-### Producto por identificador
+### Productos del taller (Staff; paginado)
+GET {{Mehia.Api_HostAddress}}/api/catalog-products?page=1&pageSize=20
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### Producto por identificador (Staff)
 GET {{Mehia.Api_HostAddress}}/api/catalog-products/1
-Accept: application/json
+Authorization: Bearer {{token}}
 
-### Crear producto
+### Tipos de trabajo (Staff; expone márgenes y costos; paginado)
+GET {{Mehia.Api_HostAddress}}/api/work-types?page=1&pageSize=20
+Authorization: Bearer {{token}}
+
+### Crear producto de catálogo (Admin)
 POST {{Mehia.Api_HostAddress}}/api/catalog-products
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
@@ -30,8 +80,9 @@ Content-Type: application/json
   "visibleOnWeb": true
 }
 
-### Actualizar producto
+### Actualizar producto de catálogo (Admin)
 PUT {{Mehia.Api_HostAddress}}/api/catalog-products/1
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
@@ -44,5 +95,548 @@ Content-Type: application/json
   "visibleOnWeb": true
 }
 
-### Eliminar producto
+### Eliminar producto de catálogo (Admin; 409 si tiene cotizaciones)
 DELETE {{Mehia.Api_HostAddress}}/api/catalog-products/1
+Authorization: Bearer {{token}}
+
+### ============================================================
+### Identidad: roles, usuarios, clientes y proveedores (Admin)
+### ============================================================
+
+### Roles (paginado)
+GET {{Mehia.Api_HostAddress}}/api/roles?page=1&pageSize=20
+Authorization: Bearer {{token}}
+
+### Rol por ID
+GET {{Mehia.Api_HostAddress}}/api/roles/1
+Authorization: Bearer {{token}}
+
+### Crear rol
+POST {{Mehia.Api_HostAddress}}/api/roles
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Vendedor",
+  "description": "Registra cotizaciones y pedidos"
+}
+
+### Actualizar rol
+PUT {{Mehia.Api_HostAddress}}/api/roles/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Administrador",
+  "description": "Acceso total"
+}
+
+### Eliminar rol (409 si tiene usuarios asociados)
+DELETE {{Mehia.Api_HostAddress}}/api/roles/1
+Authorization: Bearer {{token}}
+
+### Usuarios (paginado; filtros: active, roleId)
+GET {{Mehia.Api_HostAddress}}/api/usuarios?page=1&pageSize=20&active=true&roleId=1
+Authorization: Bearer {{token}}
+
+### Usuario por ID
+GET {{Mehia.Api_HostAddress}}/api/usuarios/1
+Authorization: Bearer {{token}}
+
+### Crear usuario (contraseña mínimo 12 caracteres)
+POST {{Mehia.Api_HostAddress}}/api/usuarios
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "roleId": 1,
+  "fullName": "Nuevo Vendedor",
+  "email": "vendedor@mehia.com",
+  "password": "CambiarEstaClave123!",
+  "phone": "809-555-0100",
+  "active": true
+}
+
+### Actualizar usuario (newPassword opcional)
+PUT {{Mehia.Api_HostAddress}}/api/usuarios/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "roleId": 1,
+  "fullName": "Admin Mehia",
+  "email": "admin@mehia.com",
+  "phone": "809-555-0001",
+  "active": true
+}
+
+### Desactivar usuario (borrado lógico)
+DELETE {{Mehia.Api_HostAddress}}/api/usuarios/1
+Authorization: Bearer {{token}}
+
+### Clientes (paginado)
+GET {{Mehia.Api_HostAddress}}/api/clientes?page=1&pageSize=20
+Authorization: Bearer {{token}}
+
+### Cliente por ID
+GET {{Mehia.Api_HostAddress}}/api/clientes/1
+Authorization: Bearer {{token}}
+
+### Crear cliente
+POST {{Mehia.Api_HostAddress}}/api/clientes
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "fullName": "María Pérez",
+  "identityDocument": "001-1234567-8",
+  "phone": "809-555-0200",
+  "email": "maria@example.com",
+  "address": "Santo Domingo"
+}
+
+### Actualizar cliente (registeredAt opcional; si se omite conserva la fecha original)
+PUT {{Mehia.Api_HostAddress}}/api/clientes/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "fullName": "María Pérez Actualizada",
+  "phone": "809-555-0201",
+  "email": "maria@example.com"
+}
+
+### Eliminar cliente (409 si tiene cotizaciones o pedidos)
+DELETE {{Mehia.Api_HostAddress}}/api/clientes/1
+Authorization: Bearer {{token}}
+
+### Proveedores (paginado; filtro: active)
+GET {{Mehia.Api_HostAddress}}/api/proveedores?page=1&pageSize=20&active=true
+Authorization: Bearer {{token}}
+
+### Proveedor por ID
+GET {{Mehia.Api_HostAddress}}/api/proveedores/1
+Authorization: Bearer {{token}}
+
+### Crear proveedor
+POST {{Mehia.Api_HostAddress}}/api/proveedores
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "companyName": "Maderas del Este",
+  "contactName": "Juan Ruiz",
+  "rnc": "1-01-12345-6",
+  "phone": "809-555-0300",
+  "email": "ventas@maderas.example.com",
+  "active": true
+}
+
+### Actualizar proveedor
+PUT {{Mehia.Api_HostAddress}}/api/proveedores/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "companyName": "Maderas del Este SRL",
+  "phone": "809-555-0301",
+  "active": true
+}
+
+### Desactivar proveedor (borrado lógico)
+DELETE {{Mehia.Api_HostAddress}}/api/proveedores/1
+Authorization: Bearer {{token}}
+
+### ============================================================
+### Inventario: materiales, compras y detalles de compra (Staff)
+### ============================================================
+
+### Materiales (paginado)
+GET {{Mehia.Api_HostAddress}}/api/materiales?page=1&pageSize=20
+Authorization: Bearer {{token}}
+
+### Material por ID
+GET {{Mehia.Api_HostAddress}}/api/materiales/1
+Authorization: Bearer {{token}}
+
+### Crear material (saldo inicial)
+POST {{Mehia.Api_HostAddress}}/api/materiales
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Caoba ft3",
+  "type": "Madera",
+  "unitOfMeasure": "Ft3",
+  "currentStock": 10,
+  "averageCost": 1500,
+  "minimumStock": 2
+}
+
+### Actualizar ficha de material (stock y costo promedio solo cambian por movimientos)
+PUT {{Mehia.Api_HostAddress}}/api/materiales/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Caoba ft3",
+  "type": "Madera",
+  "unitOfMeasure": "Ft3",
+  "minimumStock": 3
+}
+
+### Eliminar material (409 si tiene movimientos)
+DELETE {{Mehia.Api_HostAddress}}/api/materiales/1
+Authorization: Bearer {{token}}
+
+### Compras de materiales (paginado; filtros: supplierId, desde, hasta)
+GET {{Mehia.Api_HostAddress}}/api/compras-materiales?page=1&pageSize=20&supplierId=1&desde=2026-01-01T00:00:00Z&hasta=2026-12-31T23:59:59Z
+Authorization: Bearer {{token}}
+
+### Compra por ID
+GET {{Mehia.Api_HostAddress}}/api/compras-materiales/1
+Authorization: Bearer {{token}}
+
+### Crear compra (el total se calcula desde sus líneas)
+POST {{Mehia.Api_HostAddress}}/api/compras-materiales
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "supplierId": 1,
+  "registeredByUserId": 1,
+  "supplierInvoiceNumber": "PROV-001",
+  "notes": "Compra de caoba"
+}
+
+### Actualizar compra (purchasedAt opcional; si se omite conserva la fecha original)
+PUT {{Mehia.Api_HostAddress}}/api/compras-materiales/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "supplierId": 1,
+  "registeredByUserId": 1,
+  "notes": "Compra revisada"
+}
+
+### Eliminar compra (revierte stock)
+DELETE {{Mehia.Api_HostAddress}}/api/compras-materiales/1
+Authorization: Bearer {{token}}
+
+### Detalles de una compra (purchaseId obligatorio; materialId opcional)
+GET {{Mehia.Api_HostAddress}}/api/detalles-compra?page=1&pageSize=20&purchaseId=1
+Authorization: Bearer {{token}}
+
+### Detalles de una compra (ruta anidada)
+GET {{Mehia.Api_HostAddress}}/api/compras-materiales/1/detalles?page=1&pageSize=20
+Authorization: Bearer {{token}}
+
+### Detalle de compra por ID
+GET {{Mehia.Api_HostAddress}}/api/detalles-compra/1
+Authorization: Bearer {{token}}
+
+### Crear detalle de compra (incrementa stock y recalcula costo promedio)
+POST {{Mehia.Api_HostAddress}}/api/detalles-compra
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "purchaseId": 1,
+  "materialId": 1,
+  "quantity": 5,
+  "unitCost": 1500
+}
+
+### Actualizar detalle de compra (ajusta stock y costo promedio)
+PUT {{Mehia.Api_HostAddress}}/api/detalles-compra/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "purchaseId": 1,
+  "materialId": 1,
+  "quantity": 6,
+  "unitCost": 1500
+}
+
+### Eliminar detalle de compra (revierte stock)
+DELETE {{Mehia.Api_HostAddress}}/api/detalles-compra/1
+Authorization: Bearer {{token}}
+
+### ============================================================
+### Cotizaciones y pedidos (Staff)
+### ============================================================
+
+### Cotizaciones (paginado; filtros: clientId, status, desde, hasta)
+GET {{Mehia.Api_HostAddress}}/api/cotizaciones?page=1&pageSize=20&clientId=1&status=Pendiente&desde=2026-01-01T00:00:00Z
+Authorization: Bearer {{token}}
+
+### Cotización por ID
+GET {{Mehia.Api_HostAddress}}/api/cotizaciones/1
+Authorization: Bearer {{token}}
+
+### Crear cotización (si manuallyEdited=false, el servidor calcula totales)
+POST {{Mehia.Api_HostAddress}}/api/cotizaciones
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "clientId": 1,
+  "workTypeId": 1,
+  "origin": "Presencial",
+  "requestDescription": "Puerta de caoba con marco",
+  "status": "Pendiente"
+}
+
+### Actualizar cotización
+PUT {{Mehia.Api_HostAddress}}/api/cotizaciones/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "origin": "WhatsApp",
+  "requestDescription": "Puerta de caoba con marco y herrajes",
+  "status": "Aprobada"
+}
+
+### Anular cotización
+POST {{Mehia.Api_HostAddress}}/api/cotizaciones/1/anular
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "reason": "Cliente canceló el trabajo"
+}
+
+### Pedidos (paginado; filtros: clientId, status, desde, hasta)
+GET {{Mehia.Api_HostAddress}}/api/pedidos?page=1&pageSize=20&clientId=1&status=Aprobado&desde=2026-01-01T00:00:00Z
+Authorization: Bearer {{token}}
+
+### Pedido por ID
+GET {{Mehia.Api_HostAddress}}/api/pedidos/1
+Authorization: Bearer {{token}}
+
+### Crear pedido desde cotización aprobada
+POST {{Mehia.Api_HostAddress}}/api/pedidos
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "quoteId": 1,
+  "clientId": 1,
+  "workTypeId": 1,
+  "orderType": "Fabricacion"
+}
+
+### Actualizar pedido (solo transiciones válidas de estado)
+PUT {{Mehia.Api_HostAddress}}/api/pedidos/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "orderType": "Fabricacion",
+  "status": "EnProduccion",
+  "estimatedDeliveryAt": "2026-12-20T00:00:00Z"
+}
+
+### Anular pedido
+POST {{Mehia.Api_HostAddress}}/api/pedidos/1/anular
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "reason": "Pedido cancelado antes de producir"
+}
+
+### Avances de un pedido (orderId obligatorio)
+GET {{Mehia.Api_HostAddress}}/api/pedido-avances?page=1&pageSize=20&orderId=1
+Authorization: Bearer {{token}}
+
+### Avances de un pedido (ruta anidada)
+GET {{Mehia.Api_HostAddress}}/api/pedidos/1/avances?page=1&pageSize=20
+Authorization: Bearer {{token}}
+
+### Avance por ID
+GET {{Mehia.Api_HostAddress}}/api/pedido-avances/1
+Authorization: Bearer {{token}}
+
+### Crear avance (100% marca el pedido como entregado)
+POST {{Mehia.Api_HostAddress}}/api/pedido-avances
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "orderId": 1,
+  "userId": 1,
+  "note": "Armado de puerta completado",
+  "progressPercentage": 50
+}
+
+### Actualizar avance
+PUT {{Mehia.Api_HostAddress}}/api/pedido-avances/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "note": "Armado y pulido completados",
+  "progressPercentage": 80
+}
+
+### Eliminar avance
+DELETE {{Mehia.Api_HostAddress}}/api/pedido-avances/1
+Authorization: Bearer {{token}}
+
+### Materiales de un pedido (orderId obligatorio; materialId opcional)
+GET {{Mehia.Api_HostAddress}}/api/pedido-materiales?page=1&pageSize=20&orderId=1&materialId=1
+Authorization: Bearer {{token}}
+
+### Materiales de un pedido (ruta anidada)
+GET {{Mehia.Api_HostAddress}}/api/pedidos/1/materiales?page=1&pageSize=20
+Authorization: Bearer {{token}}
+
+### Material de pedido por ID
+GET {{Mehia.Api_HostAddress}}/api/pedido-materiales/1
+Authorization: Bearer {{token}}
+
+### Asignar material a pedido (descuenta stock por consumo real)
+POST {{Mehia.Api_HostAddress}}/api/pedido-materiales
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "orderId": 1,
+  "materialId": 1,
+  "estimatedQuantity": 4,
+  "actualQuantityUsed": 3
+}
+
+### Actualizar material asignado (ajusta stock por diferencia de consumo)
+PUT {{Mehia.Api_HostAddress}}/api/pedido-materiales/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "estimatedQuantity": 4,
+  "actualQuantityUsed": 3.5
+}
+
+### Eliminar material asignado (revierte el consumo)
+DELETE {{Mehia.Api_HostAddress}}/api/pedido-materiales/1
+Authorization: Bearer {{token}}
+
+### ============================================================
+### Finanzas: facturas, pagos y cierres fiscales (Staff / Admin)
+### ============================================================
+
+### Facturas (paginado; filtros: orderId, status, desde, hasta)
+GET {{Mehia.Api_HostAddress}}/api/facturas?page=1&pageSize=20&orderId=1&status=Pendiente&desde=2026-01-01T00:00:00Z
+Authorization: Bearer {{token}}
+
+### Factura por ID
+GET {{Mehia.Api_HostAddress}}/api/facturas/1
+Authorization: Bearer {{token}}
+
+### Emitir factura
+POST {{Mehia.Api_HostAddress}}/api/facturas
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "orderId": 1,
+  "invoiceNumber": "A-000001",
+  "receiptType": "Factura",
+  "subtotal": 10000,
+  "taxes": 1800
+}
+
+### Actualizar factura (bloqueada si tiene pagos vigentes o está anulada)
+PUT {{Mehia.Api_HostAddress}}/api/facturas/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "invoiceNumber": "A-000001",
+  "receiptType": "Factura",
+  "subtotal": 10000,
+  "taxes": 1800
+}
+
+### Anular factura (nunca se elimina físicamente)
+POST {{Mehia.Api_HostAddress}}/api/facturas/1/anular
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "reason": "Error en emisión, se reemite"
+}
+
+### Pagos (paginado; filtros: invoiceId, desde, hasta)
+GET {{Mehia.Api_HostAddress}}/api/pagos?page=1&pageSize=20&invoiceId=1&desde=2026-01-01T00:00:00Z
+Authorization: Bearer {{token}}
+
+### Pago por ID
+GET {{Mehia.Api_HostAddress}}/api/pagos/1
+Authorization: Bearer {{token}}
+
+### Registrar pago (no puede superar el saldo pendiente)
+POST {{Mehia.Api_HostAddress}}/api/pagos
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "invoiceId": 1,
+  "receivedByUserId": 1,
+  "amount": 5000,
+  "paymentMethod": "Transferencia",
+  "transactionReference": "TRX-001"
+}
+
+### Actualizar pago vigente (paidAt opcional; si se omite conserva la fecha original)
+PUT {{Mehia.Api_HostAddress}}/api/pagos/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "receivedByUserId": 1,
+  "amount": 6000,
+  "paymentMethod": "Efectivo"
+}
+
+### Anular pago
+POST {{Mehia.Api_HostAddress}}/api/pagos/1/anular
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "reason": "Pago registrado por error"
+}
+
+### Cierres fiscales (paginado; filtros: desde, hasta)
+GET {{Mehia.Api_HostAddress}}/api/cierres-fiscales?page=1&pageSize=20&desde=2026-01-01T00:00:00Z&hasta=2026-12-31T23:59:59Z
+Authorization: Bearer {{token}}
+
+### Cierre fiscal por ID
+GET {{Mehia.Api_HostAddress}}/api/cierres-fiscales/1
+Authorization: Bearer {{token}}
+
+### Emitir cierre fiscal (totales calculados por la BD)
+POST {{Mehia.Api_HostAddress}}/api/cierres-fiscales
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "closedByUserId": 1,
+  "periodStartsAt": "2026-01-01T00:00:00Z",
+  "periodEndsAt": "2026-01-31T23:59:59Z",
+  "notes": "Cierre de enero"
+}
+
+### Anular cierre fiscal (para corregirlo, emitir un cierre de ajuste)
+POST {{Mehia.Api_HostAddress}}/api/cierres-fiscales/1/anular
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "reason": "Se omitió una factura del periodo"
+}
