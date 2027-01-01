@@ -7,7 +7,7 @@ public sealed record ClienteResponse(int Id, int? UserId, string FullName, strin
 /// <summary>Datos para registrar un cliente.</summary>
 public sealed record CreateClienteRequest
 {
-    public int? UserId { get; init; }
+    [Range(1, int.MaxValue)] public int? UserId { get; init; }
     [Required, MaxLength(150)] public required string FullName { get; init; }
     [MaxLength(30)] public string? IdentityDocument { get; init; }
     [Required, MaxLength(20)] public required string Phone { get; init; }
@@ -18,13 +18,14 @@ public sealed record CreateClienteRequest
 /// <summary>Datos para actualizar un cliente.</summary>
 public sealed record UpdateClienteRequest
 {
-    public int? UserId { get; init; }
+    [Range(1, int.MaxValue)] public int? UserId { get; init; }
     [Required, MaxLength(150)] public required string FullName { get; init; }
     [MaxLength(30)] public string? IdentityDocument { get; init; }
     [Required, MaxLength(20)] public required string Phone { get; init; }
     [EmailAddress, MaxLength(150)] public string? Email { get; init; }
     [MaxLength(300)] public string? Address { get; init; }
-    public DateTimeOffset RegisteredAt { get; init; }
+    /// <summary>Si se omite, se conserva la fecha de registro original.</summary>
+    public DateTimeOffset? RegisteredAt { get; init; }
 }
 
 /// <summary>Representa un proveedor.</summary>
