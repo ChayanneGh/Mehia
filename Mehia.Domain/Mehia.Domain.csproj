@@ -6,4 +6,8 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\Mehia.Shared\Mehia.Shared.csproj" />
+  </ItemGroup>
+
 </Project>
